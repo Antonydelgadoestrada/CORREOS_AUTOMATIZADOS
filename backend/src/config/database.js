@@ -92,6 +92,32 @@ for (const sql of migrarColumnas) {
   try { db.prepare(sql).run(); } catch (_) { /* columna ya existe */ }
 }
 
+// Cargar una sola vez los desplegables por norma. user_version evita que vuelvan
+// a aparecer las opciones que el usuario elimine después.
+if (db.pragma('user_version', { simple: true }) < 1) {
+  const opcionesPlantilla = require('./opcionesPlantilla');
+  const { leerContactos } = require('./contactosAuditores');
+  const normalizar = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
+
+  db.transaction(() => {
+    const insertar = db.prepare('INSERT INTO opciones (categoria, valor) VALUES (?, ?)');
+    const existentes = db.prepare('SELECT categoria, valor FROM opciones').all();
+    const yaExiste = new Set(existentes.map((o) => `${o.categoria}|${normalizar(o.valor)}`));
+    const agregar = (categoria, valor) => {
+      const clave = `${categoria}|${normalizar(valor)}`;
+      if (yaExiste.has(clave)) return;
+      insertar.run(categoria, valor);
+      yaExiste.add(clave);
+    };
+
+    Object.entries(opcionesPlantilla).forEach(([categoria, valores]) => {
+      valores.forEach((valor) => agregar(categoria, valor));
+    });
+    Object.keys(leerContactos()).forEach((nombre) => agregar('Auditor', nombre));
+    db.pragma('user_version = 1');
+  })();
+}
+
 console.log(`✅ Base de datos SQLite portátil: ${dbPath}`);
 
 module.exports = db;

@@ -59,6 +59,20 @@ export const apiService = {
     return handleResponse(response);
   },
 
+  async obtenerContactosAuditores() {
+    const response = await fetch(`${API_URL}/auditores/contactos`);
+    return handleResponse(response);
+  },
+
+  async actualizarContactoAuditor(datos) {
+    const response = await fetch(`${API_URL}/auditores/contactos`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(datos),
+    });
+    return handleResponse(response);
+  },
+
   async crearEvento(datos) {
     const response = await fetch(`${API_URL}/eventos-inspecciones`, {
       method: 'POST',
@@ -78,11 +92,11 @@ export const apiService = {
     return handleResponse(response);
   },
 
-  async reprogramarInspeccion(id, fecha_inicio, fecha_fin) {
+  async reprogramarInspeccion(id, fecha_inicio, fecha_fin, dias_inspeccion) {
     const response = await fetch(`${API_URL}/eventos-inspecciones/${id}/reprogramar`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, fecha_inicio, fecha_fin }),
+      body: JSON.stringify({ id, fecha_inicio, fecha_fin, dias_inspeccion }),
     });
     return handleResponse(response);
   },

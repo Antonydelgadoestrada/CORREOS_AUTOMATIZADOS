@@ -1,11 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import interactionPlugin from '@fullcalendar/interaction';
 import { Card, CardContent, CardHeader, Box, Grid, Typography, Chip, Dialog, DialogContent, DialogTitle, Button, Alert, CircularProgress, TextField } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
+import ImageIcon from '@mui/icons-material/Image';
 import { apiService } from '../utils/apiService';
+import { calcularFechaFin, contarDias } from '../utils/fechas';
+import { descargarElementoComoImagen } from '../utils/htmlToImage';
+
+const LEYENDA = [
+  { estado: 'Programada', color: '#ff9800' },
+  { estado: 'En proceso', color: '#2196f3' },
+  { estado: 'Finalizada', color: '#4caf50' },
+  { estado: 'Reprogramada', color: '#9e9e9e' },
+];
 
 const Calendar = () => {
   const [events, setEvents] = useState([]);
@@ -15,7 +25,13 @@ const Calendar = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [nuevaFechaInicio, setNuevaFechaInicio] = useState('');
-  const [nuevaFechaFin, setNuevaFechaFin] = useState('');
+  const [nuevosDias, setNuevosDias] = useState(1);
+  const [descargando, setDescargando] = useState(false);
+  const calendarRef = useRef(null);
+  const capturaRef = useRef(null);
+
+  // La fecha fin siempre sale de la fecha de inicio y el número de días
+  const nuevaFechaFin = calcularFechaFin(nuevaFechaInicio, nuevosDias);
 
   // Cargar eventos de la BD
   useEffect(() => {
@@ -88,7 +104,7 @@ const Calendar = () => {
 
         return {
           id: evento.id.toString(),
-          title: `${estadoInfo.icon} ${evento.operador} - ${evento.auditor}`,
+          title: `${estadoInfo.icon} ${[evento.operador, evento.auditor, evento.lugar].filter(Boolean).join(' - ')}`,
           start: fInicio,
           end: sumarUnDiaString(fFin),
           allDay: true,
@@ -141,7 +157,7 @@ const Calendar = () => {
       const fechaFin = props.fecha_fin || fechaInicio;
       
       setNuevaFechaInicio(fechaInicio);
-      setNuevaFechaFin(fechaFin);
+      setNuevosDias(contarDias(fechaInicio, fechaFin));
       setOpenReprogramarDialog(true);
     }
   };
@@ -149,31 +165,49 @@ const Calendar = () => {
   const handleCloseReprogramarDialog = () => {
     setOpenReprogramarDialog(false);
     setNuevaFechaInicio('');
-    setNuevaFechaFin('');
+    setNuevosDias(1);
   };
 
   const handleConfirmarReprogramacion = async () => {
     try {
       if (!nuevaFechaInicio || !nuevaFechaFin) {
-        alert('Por favor completa ambas fechas');
+        alert('Completa la fecha de inicio y el número de días');
         return;
       }
 
       const response = await apiService.reprogramarInspeccion(
         selectedEvent.extendedProps.id,
         nuevaFechaInicio,
-        nuevaFechaFin
+        nuevaFechaFin,
+        parseInt(nuevosDias, 10)
       );
 
       if (response.mensaje) {
         alert('Inspección reprogramada exitosamente');
         handleCloseReprogramarDialog();
         handleCloseDialog();
-        cargarEventos();
+        await cargarEventos();
+        // Mostrar el mes al que se movió la inspección
+        calendarRef.current?.getApi().gotoDate(nuevaFechaInicio);
       }
     } catch (error) {
       console.error('Error:', error);
-      alert('Error al reprogramar la inspección');
+      alert(`Error al reprogramar la inspección: ${error.message}`);
+    }
+  };
+
+  const handleDescargarImagen = async () => {
+    setDescargando(true);
+    setError(null);
+    try {
+      const titulo = calendarRef.current.getApi().view.title;
+      const nombre = `Calendario_${titulo}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '_');
+      // Sin los botones de navegación, que no sirven en una imagen
+      await descargarElementoComoImagen(capturaRef.current, nombre, (el) => el.classList?.contains('fc-button'));
+    } catch (err) {
+      setError(`No se pudo descargar la imagen: ${err.message}`);
+    } finally {
+      setDescargando(false);
     }
   };
 
@@ -201,7 +235,8 @@ const Calendar = () => {
     }
   };
 
-  if (loading) {
+  // Solo en la primera carga: si se desmonta después, el calendario vuelve al mes actual
+  if (loading && events.length === 0) {
     return (
       <Card>
         <CardContent sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
@@ -214,11 +249,33 @@ const Calendar = () => {
   return (
     <>
       <Card>
-        <CardHeader title="📅 Calendario de Inspecciones" />
+        <CardHeader
+          title="📅 Calendario de Inspecciones"
+          action={
+            <Button
+              variant="contained"
+              onClick={handleDescargarImagen}
+              disabled={descargando}
+              startIcon={descargando ? <CircularProgress size={16} /> : <ImageIcon />}
+            >
+              {descargando ? 'Generando...' : 'Descargar como imagen'}
+            </Button>
+          }
+        />
         <CardContent>
           {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
           
+          <Box
+            ref={capturaRef}
+            sx={{
+              p: 1,
+              backgroundColor: '#fff',
+              // Nombres completos en varias líneas, para que se lean en la imagen
+              '& .fc-daygrid-event .fc-event-title': { whiteSpace: 'normal', overflow: 'visible' },
+            }}
+          >
           <FullCalendar
+            ref={calendarRef}
             plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
             initialView="dayGridMonth"
             headerToolbar={{
@@ -231,6 +288,15 @@ const Calendar = () => {
             height="auto"
             locale="es"
           />
+          <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', mt: 1.5 }}>
+            {LEYENDA.map(({ estado, color }) => (
+              <Box key={estado} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontSize: 13 }}>
+                <Box sx={{ width: 12, height: 12, borderRadius: '2px', backgroundColor: color }} />
+                {estado}
+              </Box>
+            ))}
+          </Box>
+          </Box>
         </CardContent>
       </Card>
 
@@ -327,7 +393,9 @@ const Calendar = () => {
                   <Typography variant="subtitle2" color="textSecondary">
                     Tipo
                   </Typography>
-                  <Chip label={selectedEvent.extendedProps.tipo} size="small" />
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-line' }}>
+                    {selectedEvent.extendedProps.tipo || 'N/A'}
+                  </Typography>
                 </Grid>
 
                 <Grid item xs={6}>
@@ -407,13 +475,25 @@ const Calendar = () => {
             />
 
             <Typography variant="subtitle2" color="textSecondary" sx={{ mb: 1 }}>
-              Nueva Fecha de Fin
+              Número de Días
+            </Typography>
+            <TextField
+              type="number"
+              value={nuevosDias}
+              onChange={(e) => setNuevosDias(e.target.value)}
+              fullWidth
+              sx={{ mb: 2 }}
+              inputProps={{ min: 1, 'aria-label': 'Número de días' }}
+            />
+
+            <Typography variant="subtitle2" color="textSecondary" sx={{ mb: 1 }}>
+              Nueva Fecha de Fin (se calcula sola)
             </Typography>
             <TextField
               type="date"
               value={nuevaFechaFin}
-              onChange={(e) => setNuevaFechaFin(e.target.value)}
               fullWidth
+              disabled
               InputLabelProps={{ shrink: true }}
             />
           </Box>
