@@ -22,6 +22,10 @@ import {
   Chip,
   Divider,
   Typography,
+  Tabs,
+  Tab,
+  Checkbox,
+  ListItemText,
 } from '@mui/material';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import ImageIcon from '@mui/icons-material/Image';
@@ -30,34 +34,56 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import html2canvas from 'html2canvas';
 import { apiService } from '../utils/apiService';
+import { calcularFechaFin } from '../utils/fechas';
+import { capturarHTML } from '../utils/htmlToImage';
+import { actualizarNormas, textoNorma, textoTipo } from '../utils/normas';
+import {
+  ANALISIS_POR_DEFECTO,
+  NOMBRES_DOCUMENTO,
+  VIATICOS_POR_DEFECTO,
+  generarDocumento,
+  nombreArchivo,
+} from '../utils/plantillas';
+import NormasPlanificacion from './NormasPlanificacion';
+
+const FORM_INICIAL = {
+  destinatario: '',
+  destinatario_externa: '',
+  operador: '',
+  numero_operador: '',
+  fecha_inicio: '',
+  dias_inspeccion: 1,
+  auditor: '',
+  normas: [],
+  alcances: [],
+  modalidad: '',
+  cultivo_producto: '',
+  lugar: '',
+  persona_contacto: '',
+  analisis: '',
+  viaticos: '',
+  indicaciones: '',
+  tema_formacion: '',
+  fecha_formacion: '',
+  horario_formacion: '',
+  responsable_formacion: '',
+};
+
+const PLANTILLAS = [
+  { id: 1, tipo: 'interna' },
+  { id: 2, tipo: 'externa' },
+  { id: 3, tipo: 'orden_trabajo' },
+];
+
+const esperar = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const EmailForm = () => {
-  const [plantillas, setPlantillas] = useState([]);
   const [opciones, setOpciones] = useState({});
   const [selectedPlantilla, setSelectedPlantilla] = useState('');
   const [firma, setFirma] = useState(null);
+  const [contactosAuditores, setContactosAuditores] = useState({});
   
-  const [formData, setFormData] = useState({
-    destinatario: '',
-    operador: '',
-    numero_operador: '',
-    fecha_inicio: '',
-    dias_inspeccion: 0,
-    auditor: '',
-    norma: '',
-    alcance: '',
-    tipo: '',
-    modalidad: '',
-    cultivo_producto: '',
-    lugar: '',
-    persona_contacto: '',
-    analisis: '',
-    viaticos: '',
-    tema_formacion: '',
-    fecha_formacion: '',
-    horario_formacion: '',
-    responsable_formacion: '',
-  });
+  const [formData, setFormData] = useState(FORM_INICIAL);
 
   const [loading, setLoading] = useState(false);
   const [copiando, setCopiando] = useState(false);
@@ -65,7 +91,9 @@ const EmailForm = () => {
   const [message, setMessage] = useState(null);
   const [messageType, setMessageType] = useState('success');
   const [openConfirmDialog, setOpenConfirmDialog] = useState(false);
-  const [datosParaConfirmar, setDatosParaConfirmar] = useState(null);
+  // Documentos por generar: la interna siempre va acompañada de la externa
+  const [documentos, setDocumentos] = useState([]);
+  const [documentoActivo, setDocumentoActivo] = useState(0);
   const [enviarComoImagen, setEnviarComoImagen] = useState(true);
   const previewRef = useRef(null);
 
@@ -76,13 +104,6 @@ const EmailForm = () => {
 
   const cargarPlantillasYOpciones = async () => {
     try {
-      // Simular carga de plantillas
-      setPlantillas([
-        { id: 1, nombre: 'Planificación Interna', tipo: 'interna' },
-        { id: 2, nombre: 'Planificación Externa', tipo: 'externa' },
-        { id: 3, nombre: 'Orden de Trabajo', tipo: 'orden_trabajo' },
-      ]);
-
       // Cargar opciones del backend
       const data = await apiService.obtenerOpciones();
       setOpciones(data);
@@ -92,26 +113,24 @@ const EmailForm = () => {
       if (firmaData) {
         setFirma(firmaData);
       }
+
+      setContactosAuditores((await apiService.obtenerContactosAuditores()) || {});
     } catch (error) {
       console.error('Error cargando plantillas:', error);
-      // Opciones por defecto
-      setOpciones({
-        Norma: ['NOP', 'RTPO', '848PT', 'JAS', 'BIOSUISSE', 'LPO', 'GLOBALG.A.P.'],
-        Alcance: ['Producción', 'Procesamiento', 'Empaque', 'Almacenamiento', 'Transporte'],
-        Modalidad: ['Presencial', 'Remota', 'Híbrida'],
-        Auditor: ['Auditor 1', 'Auditor 2', 'Auditor 3', 'Auditor 4'],
-        Tipo: ['Inicial', 'Seguimiento', 'Cambio de alcance', 'Re-certificación'],
-      });
+      setMessageType('error');
+      setMessage(`❌ No se pudieron cargar las opciones: ${error.message}`);
     }
   };
 
   const handlePlantillaChange = (e) => {
-    setSelectedPlantilla(e.target.value);
+    const id = e.target.value;
+    setSelectedPlantilla(id);
     // Limpiar campos específicos de otras plantillas
     setFormData({
       ...formData,
-      analisis: '',
-      viaticos: '',
+      analisis: id === '1' ? ANALISIS_POR_DEFECTO : '',
+      viaticos: id === '3' ? '' : VIATICOS_POR_DEFECTO,
+      indicaciones: '',
       tema_formacion: '',
       fecha_formacion: '',
       horario_formacion: '',
@@ -126,72 +145,44 @@ const EmailForm = () => {
       ...formData,
       [name]: value,
     });
-
-    // Calcular fecha fin si se cambian dias_inspeccion
-    if (name === 'dias_inspeccion' && formData.fecha_inicio) {
-      const fechaInicio = new Date(formData.fecha_inicio);
-      const fechaFin = new Date(fechaInicio);
-      fechaFin.setDate(fechaFin.getDate() + parseInt(value));
-      // Puedes guardar fecha_fin si lo necesitas
-    }
   };
 
-  const handleOpenOutlook = async (e) => {
+  const handleNormasChange = (e) => {
+    setFormData({
+      ...formData,
+      normas: actualizarNormas(formData.normas, e.target.value, opciones['Norma base']),
+    });
+  };
+
+  const handleOpenOutlook = (e) => {
     e.preventDefault();
 
-    try {
-      // Validar que haya plantilla seleccionada
-      const plantilla = plantillas.find(p => p.id === parseInt(selectedPlantilla));
-      
-      if (!plantilla) {
-        setMessageType('error');
-        setMessage('❌ Selecciona una plantilla');
-        return;
-      }
-
-      // Construir contenido de TEXTO PLANO (para guardar en BD)
-      let contenidoTexto = plantilla.nombre === 'Planificación Interna' 
-        ? generarContenidoInterna(formData)
-        : plantilla.nombre === 'Planificación Externa'
-        ? generarContenidoExterna(formData)
-        : generarContenidoOrdenTrabajo(formData);
-
-      // AGREGAR FIRMA AL TEXTO PLANO
-      contenidoTexto += generarFirmaTexto();
-
-      // Construir contenido HTML (para mailto en Outlook)
-      let contenidoHTML = plantilla.nombre === 'Planificación Interna' 
-        ? generarHTMLInterna(formData)
-        : plantilla.nombre === 'Planificación Externa'
-        ? generarHTMLExterna(formData)
-        : generarHTMLOrdenTrabajo(formData);
-
-      // AGREGAR FIRMA AL HTML (insensible a saltos de línea antes del cierre del body)
-      if (/<\/body\s*>/i.test(contenidoHTML)) {
-        contenidoHTML = contenidoHTML.replace(/<\/body\s*>/i, `${generarFirmaHTML()}</body>`);
-      } else {
-        contenidoHTML += generarFirmaHTML();
-      }
-
-      const asunto = formData.operador 
-        ? `${plantilla.nombre} - ${formData.operador}`
-        : plantilla.nombre;
-
-      // Guardar datos para confirmación
-      setDatosParaConfirmar({
-        destinatario: formData.destinatario,
-        asunto: asunto,
-        contenidoTexto: contenidoTexto,
-        contenidoHTML: contenidoHTML,
-        productor: formData.operador,
-      });
-
-      // Mostrar diálogo de confirmación
-      setOpenConfirmDialog(true);
-    } catch (error) {
+    const plantilla = PLANTILLAS.find(p => String(p.id) === selectedPlantilla);
+    if (!plantilla) {
       setMessageType('error');
-      setMessage(`❌ Error: ${error.message}`);
+      setMessage('❌ Selecciona una plantilla');
+      return;
     }
+
+    // La orden interna genera los dos documentos: interna y externa
+    const esInterna = plantilla.tipo === 'interna';
+    const tipos = esInterna ? ['interna', 'externa'] : [plantilla.tipo];
+
+    setDocumentos(tipos.map((tipo) => {
+      const { html, texto } = generarDocumento(tipo, formData, contactosAuditores[formData.auditor]);
+      return {
+        tipo,
+        nombre: NOMBRES_DOCUMENTO[tipo],
+        archivo: nombreArchivo(tipo, formData.operador, formData.fecha_inicio),
+        destinatario: esInterna && tipo === 'externa' ? formData.destinatario_externa : formData.destinatario,
+        asunto: `${NOMBRES_DOCUMENTO[tipo]} - ${formData.operador}`,
+        contenidoTexto: texto + generarFirmaTexto(),
+        contenidoHTML: html.replace(/<\/body\s*>/i, () => `${generarFirmaHTML()}</body>`),
+      };
+    }));
+    setDocumentoActivo(0);
+    setMessage(null);
+    setOpenConfirmDialog(true);
   };
 
   // Copia el afiche institucional directamente al portapapeles del sistema
@@ -248,316 +239,58 @@ const EmailForm = () => {
   const handleConfirmarEnvio = async () => {
     setLoading(true);
     try {
-      // Capturar imagen si el toggle está activado
-      let imagenBase64 = null;
-      if (enviarComoImagen && previewRef.current) {
-        const canvas = await html2canvas(previewRef.current, {
-          scale: 2,
-          useCORS: true,
-          backgroundColor: '#ffffff',
-          logging: false,
-          scrollX: 0,
-          scrollY: 0,
-        });
-        imagenBase64 = canvas.toDataURL('image/png');
+      // Primero se preparan todas las imágenes: si una falla, no se registra nada a medias
+      const listos = [];
+      for (const doc of documentos) {
+        const imagen = enviarComoImagen ? await capturarHTML(extraerParaPreview(doc.contenidoHTML)) : null;
+        listos.push({ ...doc, imagen });
       }
 
-      const data = await apiService.enviarCorreo({
-        destinatario: datosParaConfirmar.destinatario,
-        asunto: datosParaConfirmar.asunto,
-        contenido: datosParaConfirmar.contenidoTexto,
-        productor: datosParaConfirmar.productor,
-        contenido_html: datosParaConfirmar.contenidoHTML,
-        imagen_base64: imagenBase64,
-        modo_envio: enviarComoImagen ? 'imagen' : 'html',
-      });
+      for (const doc of listos) {
+        await apiService.enviarCorreo({
+          destinatario: doc.destinatario || 'Sin destinatario',
+          asunto: doc.asunto,
+          contenido: doc.contenidoTexto,
+          productor: formData.operador,
+          contenido_html: doc.contenidoHTML,
+          imagen_base64: doc.imagen,
+          modo_envio: enviarComoImagen ? 'imagen' : 'html',
+        });
+      }
 
-      setMessageType('success');
-      setMessage(`✅ Correo registrado (ID: ${data.id}). Abriendo borrador en Outlook de escritorio...`);
-
-      const fechaFin = calcularFechaFin(formData.fecha_inicio, formData.dias_inspeccion);
-
+      // Una sola inspección en el calendario, aunque salgan dos documentos
       await apiService.crearEvento({
         operador: formData.operador,
         numero_operador: formData.numero_operador,
         fecha_inicio: formData.fecha_inicio,
-        fecha_fin: fechaFin,
+        fecha_fin: calcularFechaFin(formData.fecha_inicio, formData.dias_inspeccion),
         dias_inspeccion: formData.dias_inspeccion,
         auditor: formData.auditor,
-        norma: formData.norma,
-        alcance: formData.alcance,
-        tipo: formData.tipo,
+        norma: textoNorma(formData.normas),
+        alcance: formData.alcances.join(' + '),
+        tipo: textoTipo(formData.normas),
         modalidad: formData.modalidad,
         cultivo_producto: formData.cultivo_producto,
         lugar: formData.lugar,
         persona_contacto: formData.persona_contacto,
       });
 
-      // Abrir borrador en Outlook con destinatario, asunto y cuerpo pre-rellenados
-      abrirBorradorOutlook(
-        datosParaConfirmar.destinatario,
-        datosParaConfirmar.asunto,
-        datosParaConfirmar.contenidoHTML,
-        imagenBase64,
-        datosParaConfirmar.contenidoTexto
-      );
+      for (const doc of listos) {
+        descargarBorradorOutlook(doc);
+        await esperar(500); // el navegador puede perder descargas simultáneas
+      }
 
-      setTimeout(() => {
-        setFormData({
-          destinatario: '',
-          operador: '',
-          numero_operador: '',
-          fecha_inicio: '',
-          dias_inspeccion: 0,
-          auditor: '',
-          norma: '',
-          alcance: '',
-          tipo: '',
-          modalidad: '',
-          cultivo_producto: '',
-          lugar: '',
-          persona_contacto: '',
-          analisis: '',
-          viaticos: '',
-          tema_formacion: '',
-          fecha_formacion: '',
-          horario_formacion: '',
-          responsable_formacion: '',
-        });
-        setSelectedPlantilla('');
-        setOpenConfirmDialog(false);
-      }, 1500);
+      setMessageType('success');
+      setMessage(`✅ Descargado: ${listos.map(d => `${d.archivo}.eml`).join(' y ')}. Abre cada archivo para enviarlo desde Outlook.`);
+      setFormData(FORM_INICIAL);
+      setSelectedPlantilla('');
     } catch (error) {
       setMessageType('error');
       setMessage(`❌ Error: ${error.message}`);
     } finally {
+      setOpenConfirmDialog(false);
       setLoading(false);
     }
-  };
-
-  const generarContenidoInterna = (data) => {
-    return `PLANIFICACIÓN INTERNA
-
-Estimado compañero(s),
-
-Mediante el presente correo, quiero informarte que se está programando una auditoria según el siguiente cuadro:
-
-OPERADOR: ${data.operador}
-NÚMERO DE OPERADOR: ${data.numero_operador}
-FECHA DE AUDITORÍA (INICIO): ${data.fecha_inicio}
-FECHA DE AUDITORÍA (FIN): ${calcularFechaFin(data.fecha_inicio, data.dias_inspeccion)}
-NÚMERO DE DÍAS DE INSPECCIÓN: ${data.dias_inspeccion}
-AUDITOR: ${data.auditor}
-NORMA: ${data.norma}
-ALCANCE: ${data.alcance}
-TIPO: ${data.tipo}
-MODALIDAD: ${data.modalidad}
-CULTIVO/PRODUCTO: ${data.cultivo_producto}
-LUGAR: ${data.lugar}
-ANÁLISIS: ${data.analisis}
-VIÁTICOS: ${data.viaticos}
-PERSONA DE CONTACTO: ${data.persona_contacto}
-
-@ Administración CAAE Perú; favor de coordinar logística para la auditoria.`;
-  };
-
-  // Helper institucional para estructurar afiches y comunicados ejecutivos oficiales
-  const generarPlantillaInstitucionalHTML = ({
-    titulo,
-    subtitulo = 'Comunicado Oficial de Inspección y Certificación',
-    saludo,
-    explicacion,
-    filas = [],
-    aviso = null,
-  }) => {
-    const filasHTML = filas
-      .filter(([_, valor]) => valor !== undefined && valor !== null && valor !== '')
-      .map(([etiqueta, valor, estilo]) => {
-        let valorRender = valor;
-        if (estilo === 'norma') {
-          valorRender = `<span style="background-color:#e0f2fe;color:#0369a1;padding:4px 10px;border-radius:4px;font-weight:700;font-size:12.5px;display:inline-block;border:1px solid #bae6fd;">${valor}</span>`;
-        } else if (estilo === 'tipo') {
-          valorRender = `<span style="background-color:#f1f5f9;color:#334155;padding:4px 10px;border-radius:4px;font-weight:600;font-size:12px;display:inline-block;border:1px solid #cbd5e1;">${valor}</span>`;
-        } else if (estilo === 'modalidad') {
-          valorRender = `<span style="background-color:#fef3c7;color:#92400e;padding:4px 10px;border-radius:4px;font-weight:600;font-size:12px;display:inline-block;border:1px solid #fde68a;">${valor}</span>`;
-        } else if (estilo === 'destacado') {
-          valorRender = `<span style="font-weight:700;color:#0f172a;">${valor}</span>`;
-        }
-
-        return `
-          <tr>
-            <td style="background-color:#f8fafc;padding:11px 16px;font-size:12px;font-weight:700;color:#334155;width:38%;border-bottom:1px solid #e2e8f0;border-right:1px solid #e2e8f0;text-transform:uppercase;letter-spacing:0.5px;">
-              ${etiqueta}
-            </td>
-            <td style="background-color:#ffffff;padding:11px 16px;font-size:13px;color:#0f172a;border-bottom:1px solid #e2e8f0;">
-              ${valorRender}
-            </td>
-          </tr>`;
-      })
-      .join('');
-
-    const avisoHTML = aviso
-      ? `
-        <div style="background-color:#eff6ff;border-left:4px solid #2563eb;border-radius:4px;padding:14px 18px;margin:22px 0 12px 0;color:#1e40af;font-size:13px;line-height:1.5;">
-          ${aviso}
-        </div>`
-      : '';
-
-    return `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${titulo}</title>
-</head>
-<body style="margin:0;padding:24px 12px;background-color:#f4f6f8;font-family:'Segoe UI',Arial,Helvetica,sans-serif;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
-  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color:#f4f6f8;">
-    <tr>
-      <td align="center">
-        <!--[if mso]>
-        <table align="center" border="0" cellspacing="0" cellpadding="0" width="680">
-        <tr>
-        <td align="center" valign="top" width="680">
-        <![endif]-->
-        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width:680px;background-color:#ffffff;border:1px solid #dcdfe6;border-radius:8px;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,0.06);text-align:left;">
-          <!-- Banner Superior Institucional -->
-          <tr>
-            <td style="background-color:#0a2540;padding:24px 28px;border-top:5px solid #0099cc;">
-              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
-                <tr>
-                  <td>
-                    <div style="font-size:11px;letter-spacing:2px;color:#38bdf8;font-weight:700;text-transform:uppercase;margin-bottom:6px;">
-                      CAAE PERÚ &bull; SISTEMA DE GESTIÓN Y AUDITORÍAS
-                    </div>
-                    <div style="font-size:20px;font-weight:700;color:#ffffff;margin:0 0 4px 0;letter-spacing:-0.2px;">
-                      ${titulo}
-                    </div>
-                    <div style="font-size:12.5px;color:#94a3b8;margin:0;">
-                      ${subtitulo}
-                    </div>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- Contenido Principal -->
-          <tr>
-            <td style="padding:28px;">
-              <p style="font-size:14px;color:#334155;line-height:1.6;margin:0 0 8px 0;font-weight:600;">
-                ${saludo}
-              </p>
-              <p style="font-size:13.5px;color:#475569;line-height:1.6;margin:0 0 20px 0;">
-                ${explicacion}
-              </p>
-
-              <!-- Tabla de Ficha Técnica -->
-              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:6px;overflow:hidden;margin-bottom:12px;">
-                <thead>
-                  <tr>
-                    <th colspan="2" style="background-color:#f1f5f9;padding:10px 16px;font-size:11.5px;font-weight:700;color:#475569;letter-spacing:1px;text-transform:uppercase;border-bottom:1px solid #e2e8f0;text-align:left;">
-                      Detalles de la Inspección / Auditoría
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${filasHTML}
-                </tbody>
-              </table>
-
-              ${avisoHTML}
-
-              <!-- Pie Institucional -->
-              <div style="border-top:1px solid #e2e8f0;margin-top:24px;padding-top:14px;font-size:11px;color:#64748b;line-height:1.5;">
-                Aviso: Este es un comunicado oficial emitido por el Sistema de Planificación de Inspecciones. La información contenida es de carácter confidencial e institucional.
-              </div>
-            </td>
-          </tr>
-        </table>
-        <!--[if mso]>
-        </td>
-        </tr>
-        </table>
-        <![endif]-->
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
-  };
-
-  const generarHTMLInterna = (data) => {
-    return generarPlantillaInstitucionalHTML({
-      titulo: 'PLANIFICACIÓN DE AUDITORÍA INTERNA',
-      saludo: 'Estimado compañero(s),',
-      explicacion: 'Mediante el presente comunicado, quiero informarte que se ha programado una auditoría oficial según la siguiente ficha técnica:',
-      filas: [
-        ['Operador', data.operador, 'destacado'],
-        ['Número de Operador', data.numero_operador],
-        ['Fecha de Auditoría (Inicio)', data.fecha_inicio, 'destacado'],
-        ['Fecha de Auditoría (Fin)', calcularFechaFin(data.fecha_inicio, data.dias_inspeccion), 'destacado'],
-        ['Número de Días de Inspección', `${data.dias_inspeccion} día(s)`],
-        ['Auditor Asignado', data.auditor, 'destacado'],
-        ['Norma', data.norma, 'norma'],
-        ['Alcance', data.alcance],
-        ['Tipo', data.tipo, 'tipo'],
-        ['Modalidad', data.modalidad, 'modalidad'],
-        ['Cultivo / Producto', data.cultivo_producto],
-        ['Lugar / Ubicación', data.lugar],
-        ['Análisis', data.analisis],
-        ['Viáticos', data.viaticos],
-        ['Persona de Contacto', data.persona_contacto],
-      ],
-      aviso: '<strong>📌 Coordinación Logística:</strong> @ Administración CAAE Perú; favor de coordinar logística para la auditoría.',
-    });
-  };
-
-  const generarHTMLExterna = (data) => {
-    return generarPlantillaInstitucionalHTML({
-      titulo: 'PLANIFICACIÓN DE AUDITORÍA EXTERNA',
-      saludo: 'Estimados, reciban un cordial saludo.',
-      explicacion: 'Mediante el presente correo, notificamos formalmente que se ha programado una auditoría para su representada con los siguientes datos:',
-      filas: [
-        ['Operador', data.operador, 'destacado'],
-        ['Número de Operador', data.numero_operador],
-        ['Fecha de Auditoría (Inicio)', data.fecha_inicio, 'destacado'],
-        ['Fecha de Auditoría (Fin)', calcularFechaFin(data.fecha_inicio, data.dias_inspeccion), 'destacado'],
-        ['Número de Días de Inspección', `${data.dias_inspeccion} día(s)`],
-        ['Auditor Asignado', data.auditor, 'destacado'],
-        ['Norma', data.norma, 'norma'],
-        ['Alcance', data.alcance],
-        ['Tipo', data.tipo, 'tipo'],
-        ['Modalidad', data.modalidad, 'modalidad'],
-        ['Cultivo / Producto', data.cultivo_producto],
-        ['Lugar / Ubicación', data.lugar],
-        ['Viáticos', data.viaticos],
-      ],
-      aviso: '<strong>ℹ️ Información al Operador:</strong> Agradecemos brindar las facilidades necesarias al auditor asignado para el correcto desarrollo de la inspección programada.',
-    });
-  };
-
-  const generarHTMLOrdenTrabajo = (data) => {
-    return generarPlantillaInstitucionalHTML({
-      titulo: 'ORDEN DE TRABAJO (OT)',
-      saludo: 'Estimados auditores,',
-      explicacion: 'Asignar la OT (ORDEN DE TRABAJO) correspondiente según las especificaciones técnicas del siguiente cuadro:',
-      filas: [
-        ['Operador', data.operador, 'destacado'],
-        ['Número de Operador', data.numero_operador],
-        ['Fecha (Inicio)', data.fecha_inicio, 'destacado'],
-        ['Fecha (Fin)', calcularFechaFin(data.fecha_inicio, data.dias_inspeccion), 'destacado'],
-        ['Número de Días de Inspección', `${data.dias_inspeccion} día(s)`],
-        ['Auditor Responsable', data.auditor, 'destacado'],
-        ['Norma', data.norma, 'norma'],
-        ['Alcance', data.alcance],
-        ['Tipo', data.tipo, 'tipo'],
-        ['Tema de Formación', data.tema_formacion],
-        ['Fecha de Formación', data.fecha_formacion],
-        ['Horario de Formación', data.horario_formacion],
-        ['Responsable de Formación', data.responsable_formacion],
-      ],
-      aviso: '<strong>⚠️ Requisito del Auditor:</strong> @ enviar tu descarte de conflicto de interés oportunamente.',
-    });
   };
 
   // Convierte texto UTF-8 a Base64 sin pérdida de caracteres en español
@@ -593,8 +326,8 @@ PERSONA DE CONTACTO: ${data.persona_contacto}
     return `=?UTF-8?B?${b64}?=`;
   };
 
-  // Genera un archivo .eml profesional conforme a RFC y lo abre en Outlook como borrador pre-rellenado
-  const abrirBorradorOutlook = (destinatario, asunto, contenidoHTML, imagenBase64 = null, contenidoTexto = '') => {
+  // Descarga un archivo .eml conforme a RFC que Outlook abre como borrador pre-rellenado
+  const descargarBorradorOutlook = ({ destinatario, asunto, contenidoHTML, contenidoTexto, archivo, imagen: imagenBase64 }) => {
     let emlContent;
     const boundaryRelated = `----=_Part_Rel_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     const boundaryAlt = `----=_Part_Alt_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
@@ -717,12 +450,11 @@ PERSONA DE CONTACTO: ${data.persona_contacto}
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    const sanitizedOp = (formData.operador || 'Inspeccion').replace(/[^a-zA-Z0-9_-]/g, '_');
-    a.download = `Borrador_${sanitizedOp}_${Date.now()}.eml`;
+    a.download = `${archivo}.eml`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
   };
 
   // Extrae contenido limpio del <body> para el preview sin contaminar el componente React
@@ -730,22 +462,6 @@ PERSONA DE CONTACTO: ${data.persona_contacto}
     if (!htmlCompleto) return '';
     const bodyMatch = htmlCompleto.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
     return bodyMatch ? bodyMatch[1] : htmlCompleto;
-  };
-
-  // Cálculo de fecha fin seguro contra desfases horarios (UTC-5 Lima)
-  const calcularFechaFin = (fechaInicio, dias) => {
-    if (!fechaInicio || !dias) return '';
-    const partes = String(fechaInicio).split('-');
-    if (partes.length !== 3) return fechaInicio;
-    const anio = parseInt(partes[0], 10);
-    const mes = parseInt(partes[1], 10) - 1;
-    const dia = parseInt(partes[2], 10);
-    const fecha = new Date(anio, mes, dia);
-    fecha.setDate(fecha.getDate() + parseInt(dias, 10) - 1);
-    const y = fecha.getFullYear();
-    const m = String(fecha.getMonth() + 1).padStart(2, '0');
-    const d = String(fecha.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
   };
 
   const generarFirmaHTML = () => {
@@ -820,6 +536,55 @@ PERSONA DE CONTACTO: ${data.persona_contacto}
     return firmaTexto;
   };
 
+  // Normas elegidas, los desplegables propios de cada una y el alcance general
+  const renderNormas = () => (
+    <>
+      <TextField
+        select
+        fullWidth
+        required
+        sx={{ mb: 2 }}
+        label="Normas (puedes elegir varias)"
+        value={formData.normas.map(n => n.norma)}
+        onChange={handleNormasChange}
+        slotProps={{ select: { multiple: true, renderValue: () => textoNorma(formData.normas) } }}
+      >
+        {(opciones['Norma base'] || []).map(opt => (
+          <MenuItem key={opt} value={opt}>
+            <Checkbox checked={formData.normas.some(n => n.norma === opt)} />
+            <ListItemText primary={opt} />
+          </MenuItem>
+        ))}
+      </TextField>
+
+      <NormasPlanificacion
+        normas={formData.normas}
+        opciones={opciones}
+        onChange={(normas) => setFormData({ ...formData, normas })}
+      />
+
+      <TextField
+        select
+        fullWidth
+        sx={{ mb: 2 }}
+        label="Alcance general (puedes elegir varios)"
+        name="alcances"
+        value={formData.alcances}
+        onChange={handleChange}
+        slotProps={{ select: { multiple: true, renderValue: (elegidos) => elegidos.join(' + ') } }}
+      >
+        {(opciones.Alcance || []).map(opt => (
+          <MenuItem key={opt} value={opt}>
+            <Checkbox checked={formData.alcances.includes(opt)} />
+            <ListItemText primary={opt} />
+          </MenuItem>
+        ))}
+      </TextField>
+    </>
+  );
+
+  const documentoVisible = documentos[documentoActivo];
+
   return (
     <Card sx={{ maxWidth: 800, margin: '0 auto' }}>
       <CardHeader title="📧 Enviar Correo - Sistema de Plantillas" />
@@ -836,8 +601,8 @@ PERSONA DE CONTACTO: ${data.persona_contacto}
               onChange={handlePlantillaChange}
               required
             >
-              {plantillas.map(p => (
-                <MenuItem key={p.id} value={String(p.id)}>{p.nombre}</MenuItem>
+              {PLANTILLAS.map(p => (
+                <MenuItem key={p.id} value={String(p.id)}>{NOMBRES_DOCUMENTO[p.tipo]}</MenuItem>
               ))}
             </Select>
           </FormControl>
@@ -845,7 +610,7 @@ PERSONA DE CONTACTO: ${data.persona_contacto}
           {/* Campos comunes */}
           <TextField
             fullWidth
-            label="Email Destinatario"
+            label={selectedPlantilla === '1' ? 'Email Destinatario de la interna' : 'Email Destinatario'}
             name="destinatario"
             type="email"
             value={formData.destinatario}
@@ -853,6 +618,19 @@ PERSONA DE CONTACTO: ${data.persona_contacto}
             margin="normal"
             required
           />
+
+          {selectedPlantilla === '1' && (
+            <TextField
+              fullWidth
+              label="Email del operador (para la externa)"
+              name="destinatario_externa"
+              type="email"
+              value={formData.destinatario_externa}
+              onChange={handleChange}
+              margin="normal"
+              helperText="La externa se genera junto con la interna. Si lo dejas vacío, completas el destinatario en Outlook."
+            />
+          )}
 
           <TextField
             fullWidth
@@ -902,6 +680,7 @@ PERSONA DE CONTACTO: ${data.persona_contacto}
             name="dias_inspeccion"
             type="number"
             value={formData.dias_inspeccion}
+            inputProps={{ min: 1 }}
             onChange={handleChange}
             margin="normal"
             required
@@ -927,54 +706,7 @@ PERSONA DE CONTACTO: ${data.persona_contacto}
                 </FormControl>
               )}
 
-              {opciones.Norma && (
-                <FormControl fullWidth sx={{ mb: 2 }}>
-                  <InputLabel>Norma</InputLabel>
-                  <Select
-                    name="norma"
-                    value={formData.norma}
-                    label="Norma"
-                    onChange={handleChange}
-                    required
-                  >
-                    {opciones.Norma.map(opt => (
-                      <MenuItem key={opt} value={opt}>{opt}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              )}
-
-              {opciones.Alcance && (
-                <FormControl fullWidth sx={{ mb: 2 }}>
-                  <InputLabel>Alcance</InputLabel>
-                  <Select
-                    name="alcance"
-                    value={formData.alcance}
-                    label="Alcance"
-                    onChange={handleChange}
-                  >
-                    {opciones.Alcance.map(opt => (
-                      <MenuItem key={opt} value={opt}>{opt}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              )}
-
-              {opciones.Tipo && (
-                <FormControl fullWidth sx={{ mb: 2 }}>
-                  <InputLabel>Tipo</InputLabel>
-                  <Select
-                    name="tipo"
-                    value={formData.tipo}
-                    label="Tipo"
-                    onChange={handleChange}
-                  >
-                    {opciones.Tipo.map(opt => (
-                      <MenuItem key={opt} value={opt}>{opt}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              )}
+              {renderNormas()}
 
               {opciones.Modalidad && (
                 <FormControl fullWidth sx={{ mb: 2 }}>
@@ -1031,53 +763,7 @@ PERSONA DE CONTACTO: ${data.persona_contacto}
                 </FormControl>
               )}
 
-              {opciones.Norma && (
-                <FormControl fullWidth sx={{ mb: 2 }}>
-                  <InputLabel>Norma</InputLabel>
-                  <Select
-                    name="norma"
-                    value={formData.norma}
-                    label="Norma"
-                    onChange={handleChange}
-                  >
-                    {opciones.Norma.map(opt => (
-                      <MenuItem key={opt} value={opt}>{opt}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              )}
-
-              {opciones.Alcance && (
-                <FormControl fullWidth sx={{ mb: 2 }}>
-                  <InputLabel>Alcance</InputLabel>
-                  <Select
-                    name="alcance"
-                    value={formData.alcance}
-                    label="Alcance"
-                    onChange={handleChange}
-                  >
-                    {opciones.Alcance.map(opt => (
-                      <MenuItem key={opt} value={opt}>{opt}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              )}
-
-              {opciones.Tipo && (
-                <FormControl fullWidth sx={{ mb: 2 }}>
-                  <InputLabel>Tipo</InputLabel>
-                  <Select
-                    name="tipo"
-                    value={formData.tipo}
-                    label="Tipo"
-                    onChange={handleChange}
-                  >
-                    {opciones.Tipo.map(opt => (
-                      <MenuItem key={opt} value={opt}>{opt}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              )}
+              {renderNormas()}
             </>
           )}
 
@@ -1167,6 +853,20 @@ PERSONA DE CONTACTO: ${data.persona_contacto}
             />
           )}
 
+          {selectedPlantilla === '1' && (
+            <TextField
+              fullWidth
+              multiline
+              minRows={3}
+              label="Indicaciones internas"
+              name="indicaciones"
+              value={formData.indicaciones}
+              onChange={handleChange}
+              margin="normal"
+              helperText="Solo salen en la interna; no aparecen en la externa."
+            />
+          )}
+
           <Button
             variant="contained"
             type="submit"
@@ -1183,6 +883,7 @@ PERSONA DE CONTACTO: ${data.persona_contacto}
           Se abre un diálogo donde puedes ver exactamente cómo quedará el correo, elegir si enviarlo como
           <strong> imagen</strong> o <strong>HTML</strong>, y al confirmar se descarga automáticamente un
           archivo <strong>.eml</strong> que abre Outlook con el destinatario, asunto y cuerpo ya rellenados — solo tienes que darle a Enviar.
+          Con la <strong>Planificación Interna</strong> se descargan dos archivos: la interna y la externa.
         </Alert>
       </CardContent>
 
@@ -1191,10 +892,16 @@ PERSONA DE CONTACTO: ${data.persona_contacto}
         <DialogTitle>Confirmar Envío de Correo</DialogTitle>
         <DialogContent sx={{ pt: 1 }}>
           {/* Datos del correo */}
-          {datosParaConfirmar && (
+          {documentos.length > 1 && (
+            <Tabs value={documentoActivo} onChange={(_, i) => setDocumentoActivo(i)} sx={{ mb: 2 }}>
+              {documentos.map(d => <Tab key={d.tipo} label={d.nombre} />)}
+            </Tabs>
+          )}
+          {documentoVisible && (
             <Box sx={{ backgroundColor: '#f5f5f5', p: 1.5, borderRadius: 1, mb: 2, fontSize: 13 }}>
-              <strong>Para:</strong> {datosParaConfirmar.destinatario} &nbsp;|&nbsp;
-              <strong>Asunto:</strong> {datosParaConfirmar.asunto}
+              <div><strong>Para:</strong> {documentoVisible.destinatario || 'Sin destinatario (lo completas en Outlook)'}</div>
+              <div><strong>Asunto:</strong> {documentoVisible.asunto}</div>
+              <div><strong>Archivo:</strong> {documentoVisible.archivo}.eml</div>
             </Box>
           )}
 
@@ -1258,9 +965,7 @@ PERSONA DE CONTACTO: ${data.persona_contacto}
                 overflow: 'hidden',
               }}
               dangerouslySetInnerHTML={{
-                __html: datosParaConfirmar?.contenidoHTML
-                  ? extraerParaPreview(datosParaConfirmar.contenidoHTML)
-                  : '',
+                __html: documentoVisible ? extraerParaPreview(documentoVisible.contenidoHTML) : '',
               }}
             />
           </Box>
@@ -1287,7 +992,7 @@ PERSONA DE CONTACTO: ${data.persona_contacto}
           >
             {loading
               ? (enviarComoImagen ? 'Capturando afiche...' : 'Guardando...')
-              : `Abrir en Outlook (${enviarComoImagen ? 'Afiche PNG' : 'HTML'})`
+              : `${documentos.length > 1 ? 'Descargar interna y externa' : 'Abrir en Outlook'} (${enviarComoImagen ? 'Afiche PNG' : 'HTML'})`
             }
           </Button>
         </DialogActions>

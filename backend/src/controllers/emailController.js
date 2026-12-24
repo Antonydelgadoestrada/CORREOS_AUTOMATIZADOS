@@ -187,7 +187,7 @@ const obtenerInspeccionesPorMes = (req, res) => {
 // Reprogramar una inspección
 const reprogramarInspeccion = (req, res) => {
   try {
-    const { id, fecha_inicio, fecha_fin } = req.body;
+    const { id, fecha_inicio, fecha_fin, dias_inspeccion } = req.body;
 
     if (!id || !fecha_inicio || !fecha_fin) {
       return res.status(400).json({ error: 'ID, fecha_inicio y fecha_fin son requeridos' });
@@ -198,11 +198,12 @@ const reprogramarInspeccion = (req, res) => {
       SET 
         fecha_inicio = ?,
         fecha_fin = ?,
+        dias_inspeccion = COALESCE(?, dias_inspeccion),
         estado = 'reprogramada'
       WHERE id = ?
     `);
     
-    const result = stmt.run(fecha_inicio, fecha_fin, id);
+    const result = stmt.run(fecha_inicio, fecha_fin, dias_inspeccion || null, id);
 
     if (result.changes === 0) {
       return res.status(404).json({ error: 'Inspección no encontrada' });
@@ -210,7 +211,7 @@ const reprogramarInspeccion = (req, res) => {
 
     // Recuperar el evento actualizado
     const getStmt = db.prepare(`
-      SELECT id, titulo, fecha_inicio, fecha_fin, estado
+      SELECT id, titulo, fecha_inicio, fecha_fin, dias_inspeccion, estado
       FROM eventos_inspecciones
       WHERE id = ?
     `);

@@ -14,6 +14,7 @@ import {
   MenuItem,
   Tabs,
   Tab,
+  Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -31,12 +32,25 @@ const TabPanel = ({ children, value, index }) => {
 const AdminOpciones = () => {
   const [tabValue, setTabValue] = useState(0);
   const [opciones, setOpciones] = useState({});
-  const [selectedCategoria, setSelectedCategoria] = useState('Norma');
+  const [selectedCategoria, setSelectedCategoria] = useState('Norma base');
   const [nuevaOpcion, setNuevaOpcion] = useState('');
   const [message, setMessage] = useState(null);
   const [messageType, setMessageType] = useState('success');
 
-  const categorias = ['Norma', 'Alcance', 'Modalidad', 'Auditor', 'Tipo'];
+  const [contactos, setContactos] = useState({});
+  const [contacto, setContacto] = useState({ nombre: '', telefono: '', email: '' });
+
+  // Cada norma tiene su propia lista de alcances; GLOBALG.A.P. tiene además sus tipos de visita
+  const categorias = [
+    'Norma base',
+    ...(opciones['Norma base'] || []).map((norma) => `Alcance ${norma}`),
+    'Tipo de visita',
+    'Tipo de visita GLOBALG.A.P.',
+    'Alcance',
+    'Modalidad',
+    'Auditor',
+  ];
+  const nombreCategoria = (cat) => ({ 'Norma base': 'Normas', Alcance: 'Alcance general' }[cat] || cat);
 
   // Cargar opciones al montar
   useEffect(() => {
@@ -47,16 +61,22 @@ const AdminOpciones = () => {
     try {
       const data = await apiService.obtenerOpciones();
       setOpciones(data);
+      setContactos((await apiService.obtenerContactosAuditores()) || {});
     } catch (error) {
       console.error('Error cargando opciones:', error);
-      // Usar opciones por defecto si hay error
-      setOpciones({
-        Norma: ['NOP', 'RTPO', '848PT', 'JAS', 'BIOSUISSE', 'LPO', 'GLOBALG.A.P.'],
-        Alcance: ['Producción', 'Procesamiento', 'Empaque', 'Almacenamiento', 'Transporte'],
-        Modalidad: ['Presencial', 'Remota', 'Híbrida'],
-        Auditor: ['Auditor 1', 'Auditor 2', 'Auditor 3', 'Auditor 4'],
-        Tipo: ['Inicial', 'Seguimiento', 'Cambio de alcance', 'Re-certificación'],
-      });
+      setMessageType('error');
+      setMessage(`❌ No se pudieron cargar las opciones: ${error.message}`);
+    }
+  };
+
+  const guardarContacto = async () => {
+    try {
+      setContactos(await apiService.actualizarContactoAuditor(contacto));
+      setMessageType('success');
+      setMessage(`✅ Contacto de ${contacto.nombre} guardado`);
+    } catch (error) {
+      setMessageType('error');
+      setMessage(`❌ ${error.message}`);
     }
   };
 
@@ -142,7 +162,7 @@ const AdminOpciones = () => {
               onChange={(e) => setSelectedCategoria(e.target.value)}
             >
               {categorias.map(cat => (
-                <MenuItem key={cat} value={cat}>{cat}</MenuItem>
+                <MenuItem key={cat} value={cat}>{nombreCategoria(cat)}</MenuItem>
               ))}
             </Select>
           </FormControl>
@@ -185,10 +205,33 @@ const AdminOpciones = () => {
             </Box>
           </Box>
 
+          {selectedCategoria === 'Auditor' && (
+            <Box sx={{ mb: 3 }}>
+              <Typography variant="subtitle2" sx={{ mb: 1.5 }}>
+                Teléfono y correo del auditor (salen en la planificación externa)
+              </Typography>
+              <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+                <FormControl sx={{ minWidth: 280, flexGrow: 1 }}>
+                  <InputLabel>Auditor</InputLabel>
+                  <Select
+                    value={contacto.nombre}
+                    label="Auditor"
+                    onChange={(e) => setContacto({ telefono: '', email: '', ...contactos[e.target.value], nombre: e.target.value })}
+                  >
+                    {(opciones.Auditor || []).map(a => <MenuItem key={a} value={a}>{a}</MenuItem>)}
+                  </Select>
+                </FormControl>
+                <TextField label="Teléfono" value={contacto.telefono} onChange={(e) => setContacto({ ...contacto, telefono: e.target.value })} />
+                <TextField label="Correo" value={contacto.email} onChange={(e) => setContacto({ ...contacto, email: e.target.value })} />
+                <Button variant="contained" onClick={guardarContacto} disabled={!contacto.nombre}>Guardar</Button>
+              </Box>
+            </Box>
+          )}
+
           <Alert severity="info">
             <strong>💡 Cómo usar:</strong>
             <ul style={{ margin: '0.5rem 0', paddingLeft: '1.5rem' }}>
-              <li>Selecciona una categoría (Norma, Alcance, Auditor, etc.)</li>
+              <li>Selecciona una categoría (Normas, Alcance NOP, Auditor, etc.)</li>
               <li>Escribe una nueva opción y presiona Enter o haz clic en "Agregar"</li>
               <li>Haz clic en el chip (X) para eliminar una opción</li>
               <li>Los cambios se guardan automáticamente en la base de datos</li>

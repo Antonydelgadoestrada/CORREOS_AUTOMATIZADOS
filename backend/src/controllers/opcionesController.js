@@ -1,9 +1,17 @@
 const db = require('../config/database');
+const { leerContactos, guardarContacto } = require('../config/contactosAuditores');
 
 // Obtener todas las opciones
 const obtenerOpciones = (req, res) => {
   try {
-    const stmt = db.prepare('SELECT categoria, valor FROM opciones ORDER BY categoria, valor');
+    const stmt = db.prepare(`
+      SELECT categoria, valor FROM opciones
+      ORDER BY categoria,
+        -- Los desplegables por norma conservan el orden del Word
+        CASE WHEN categoria = 'Norma base' OR categoria LIKE 'Alcance %' OR categoria LIKE 'Tipo de visita%'
+          THEN id END,
+        valor
+    `);
     const rows = stmt.all();
     
     const opciones = {};
@@ -82,4 +90,27 @@ const eliminarOpcion = (req, res) => {
   }
 };
 
-module.exports = { obtenerOpciones, agregarOpcion, eliminarOpcion };
+// Teléfono y correo de los auditores
+const obtenerContactosAuditores = (req, res) => {
+  try {
+    res.json(leerContactos());
+  } catch (error) {
+    console.error('Error obteniendo contactos:', error);
+    res.status(500).json({ error: 'Error obteniendo los contactos de los auditores' });
+  }
+};
+
+const actualizarContactoAuditor = (req, res) => {
+  try {
+    const { nombre, telefono, email } = req.body;
+    if (!nombre || !nombre.trim()) {
+      return res.status(400).json({ error: 'El nombre del auditor es requerido' });
+    }
+    res.json(guardarContacto(nombre.trim(), { telefono, email }));
+  } catch (error) {
+    console.error('Error guardando contacto:', error);
+    res.status(500).json({ error: 'Error guardando el contacto del auditor' });
+  }
+};
+
+module.exports = { obtenerOpciones, agregarOpcion, eliminarOpcion, obtenerContactosAuditores, actualizarContactoAuditor };
