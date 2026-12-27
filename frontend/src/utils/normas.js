@@ -9,14 +9,36 @@ export const crearLinea = () => ({ alcance: '', tipo: '', visitas: '', tipo_adic
 
 export const esGlobalGap = (norma) => FAMILIA_GLOBALGAP.includes(norma);
 
-// Desplegables que corresponden a una norma. Si es una norma nueva sin alcances
-// propios, usa la lista general de alcances.
-export const opcionesDeNorma = (opciones, norma) => {
-  const base = esGlobalGap(norma) ? 'GLOBALG.A.P.' : norma;
-  return {
-    alcances: opciones[`Alcance ${norma}`] || opciones[`Alcance ${base}`] || opciones.Alcance || [],
-    tipos: opciones[`Tipo de visita ${norma}`] || opciones[`Tipo de visita ${base}`] || opciones['Tipo de visita'] || [],
+// Categoría de Opciones que alimenta cada desplegable. El formulario y la pestaña
+// Opciones usan estas mismas funciones, así que siempre muestran lo mismo.
+// GRASP, FSMA, SPRING y Cadena de Custodia comparten las listas de GLOBALG.A.P.
+export const categoriaAlcance = (norma) => `Alcance ${esGlobalGap(norma) ? 'GLOBALG.A.P.' : norma}`;
+export const categoriaTipo = (norma) => (esGlobalGap(norma) ? 'Tipo de visita GLOBALG.A.P.' : 'Tipo de visita');
+
+export const opcionesDeNorma = (opciones, norma) => ({
+  alcances: opciones[categoriaAlcance(norma)] || [],
+  tipos: opciones[categoriaTipo(norma)] || [],
+});
+
+// Categorías editables en Opciones, con el texto que ve el usuario
+export const categoriasEditables = (opciones) => {
+  const normas = opciones['Norma base'] || [];
+  const agrupar = (categoriaDe) => {
+    const grupos = new Map();
+    normas.forEach((norma) => {
+      const categoria = categoriaDe(norma);
+      grupos.set(categoria, [...(grupos.get(categoria) || []), norma]);
+    });
+    return [...grupos];
   };
+  return [
+    { id: 'Norma base', nombre: 'Normas' },
+    ...agrupar(categoriaAlcance).map(([id, usan]) => ({ id, nombre: `Alcance de ${usan.join(', ')}` })),
+    ...agrupar(categoriaTipo).map(([id, usan]) => ({ id, nombre: `Tipo de visita de ${usan.join(', ')}` })),
+    { id: 'Alcance', nombre: 'Alcance general' },
+    { id: 'Modalidad', nombre: 'Modalidad' },
+    { id: 'Auditor', nombre: 'Auditor' },
+  ];
 };
 
 // Conserva lo ya llenado en las normas que siguen elegidas y respeta el orden de la lista

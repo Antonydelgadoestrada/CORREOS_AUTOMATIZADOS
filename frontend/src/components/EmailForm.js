@@ -607,284 +607,296 @@ const EmailForm = () => {
             </Select>
           </FormControl>
 
-          {/* Campos comunes */}
-          <TextField
-            fullWidth
-            label={selectedPlantilla === '1' ? 'Email Destinatario de la interna' : 'Email Destinatario'}
-            name="destinatario"
-            type="email"
-            value={formData.destinatario}
-            onChange={handleChange}
-            margin="normal"
-            required
-          />
-
-          {selectedPlantilla === '1' && (
-            <TextField
-              fullWidth
-              label="Email del operador (para la externa)"
-              name="destinatario_externa"
-              type="email"
-              value={formData.destinatario_externa}
-              onChange={handleChange}
-              margin="normal"
-              helperText="La externa se genera junto con la interna. Si lo dejas vacío, completas el destinatario en Outlook."
-            />
+          {!selectedPlantilla && (
+            <Typography color="text.secondary" align="center" sx={{ py: 6 }}>
+              Seleccione la plantilla a utilizar
+            </Typography>
           )}
 
-          <TextField
-            fullWidth
-            label="Operador"
-            name="operador"
-            value={formData.operador}
-            onChange={handleChange}
-            margin="normal"
-            required
-          />
-
-          <TextField
-            fullWidth
-            label="Número de Operador"
-            name="numero_operador"
-            value={formData.numero_operador}
-            onChange={handleChange}
-            margin="normal"
-          />
-
-          <TextField
-            fullWidth
-            label="Fecha de Inicio"
-            name="fecha_inicio"
-            type="date"
-            value={formData.fecha_inicio}
-            onChange={handleChange}
-            margin="normal"
-            InputLabelProps={{ shrink: true }}
-            required
-          />
-
-          {formData.fecha_inicio && (
-            <TextField
-              fullWidth
-              label="Fecha Fin (Calculada)"
-              value={calcularFechaFin(formData.fecha_inicio, formData.dias_inspeccion)}
-              margin="normal"
-              disabled
-              InputLabelProps={{ shrink: true }}
-            />
-          )}
-
-          <TextField
-            fullWidth
-            label="Número de Días de Inspección"
-            name="dias_inspeccion"
-            type="number"
-            value={formData.dias_inspeccion}
-            inputProps={{ min: 1 }}
-            onChange={handleChange}
-            margin="normal"
-            required
-          />
-
-          {/* CAMPOS PARA PLANTILLA 1 (Interna) y 2 (Externa) */}
-          {(selectedPlantilla === '1' || selectedPlantilla === '2') && (
+          {selectedPlantilla && (
             <>
-              {/* Auditor - Para Interna y Externa */}
-              {opciones.Auditor && (
-                <FormControl fullWidth sx={{ mb: 2 }}>
-                  <InputLabel>Auditor</InputLabel>
-                  <Select
-                    name="auditor"
-                    value={formData.auditor}
-                    label="Auditor"
-                    onChange={handleChange}
-                  >
-                    {opciones.Auditor.map(opt => (
-                      <MenuItem key={opt} value={opt}>{opt}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              )}
+              {/* Campos comunes */}
+              <TextField
+                fullWidth
+                label={selectedPlantilla === '1' ? 'Email Destinatario de la interna' : 'Email Destinatario'}
+                name="destinatario"
+                type="email"
+                value={formData.destinatario}
+                onChange={handleChange}
+                margin="normal"
+                required
+              />
 
-              {renderNormas()}
-
-              {opciones.Modalidad && (
-                <FormControl fullWidth sx={{ mb: 2 }}>
-                  <InputLabel>Modalidad</InputLabel>
-                  <Select
-                    name="modalidad"
-                    value={formData.modalidad}
-                    label="Modalidad"
-                    onChange={handleChange}
-                  >
-                    {opciones.Modalidad.map(opt => (
-                      <MenuItem key={opt} value={opt}>{opt}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
+              {selectedPlantilla === '1' && (
+                <TextField
+                  fullWidth
+                  label="Email del operador (para la externa)"
+                  name="destinatario_externa"
+                  type="email"
+                  value={formData.destinatario_externa}
+                  onChange={handleChange}
+                  margin="normal"
+                  helperText="La externa se genera junto con la interna. Si lo dejas vacío, completas el destinatario en Outlook."
+                />
               )}
 
               <TextField
                 fullWidth
-                label="Cultivo/Producto"
-                name="cultivo_producto"
-                value={formData.cultivo_producto}
+                label="Operador"
+                name="operador"
+                value={formData.operador}
+                onChange={handleChange}
+                margin="normal"
+                required
+              />
+
+              <TextField
+                fullWidth
+                label="Número de Operador"
+                name="numero_operador"
+                value={formData.numero_operador}
                 onChange={handleChange}
                 margin="normal"
               />
 
               <TextField
                 fullWidth
-                label="Lugar"
-                name="lugar"
-                value={formData.lugar}
-                onChange={handleChange}
-                margin="normal"
-              />
-            </>
-          )}
-
-          {/* CAMPOS PARA PLANTILLA 3 (Orden de Trabajo) */}
-          {selectedPlantilla === '3' && (
-            <>
-              {opciones.Auditor && (
-                <FormControl fullWidth sx={{ mb: 2 }}>
-                  <InputLabel>Auditor</InputLabel>
-                  <Select
-                    name="auditor"
-                    value={formData.auditor}
-                    label="Auditor"
-                    onChange={handleChange}
-                  >
-                    {opciones.Auditor.map(opt => (
-                      <MenuItem key={opt} value={opt}>{opt}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              )}
-
-              {renderNormas()}
-            </>
-          )}
-
-          {/* PLANIFICACIÓN INTERNA - Campos adicionales */}
-          {selectedPlantilla === '1' && (
-            <>
-              <TextField
-                fullWidth
-                label="Análisis"
-                name="analisis"
-                value={formData.analisis}
-                onChange={handleChange}
-                margin="normal"
-              />
-              <TextField
-                fullWidth
-                label="Viáticos"
-                name="viaticos"
-                value={formData.viaticos}
-                onChange={handleChange}
-                margin="normal"
-              />
-            </>
-          )}
-
-          {/* PLANIFICACIÓN EXTERNA - Campos adicionales */}
-          {selectedPlantilla === '2' && (
-            <TextField
-              fullWidth
-              label="Viáticos"
-              name="viaticos"
-              value={formData.viaticos}
-              onChange={handleChange}
-              margin="normal"
-            />
-          )}
-
-          {/* ORDEN DE TRABAJO - Campos de Formación */}
-          {selectedPlantilla === '3' && (
-            <>
-              <TextField
-                fullWidth
-                label="Tema de Formación"
-                name="tema_formacion"
-                value={formData.tema_formacion}
-                onChange={handleChange}
-                margin="normal"
-              />
-              <TextField
-                fullWidth
-                label="Fecha de Formación"
-                name="fecha_formacion"
+                label="Fecha de Inicio"
+                name="fecha_inicio"
                 type="date"
-                value={formData.fecha_formacion}
+                value={formData.fecha_inicio}
                 onChange={handleChange}
                 margin="normal"
                 InputLabelProps={{ shrink: true }}
+                required
               />
+
+              {formData.fecha_inicio && (
+                <TextField
+                  fullWidth
+                  label="Fecha Fin (Calculada)"
+                  value={calcularFechaFin(formData.fecha_inicio, formData.dias_inspeccion)}
+                  margin="normal"
+                  disabled
+                  InputLabelProps={{ shrink: true }}
+                />
+              )}
+
               <TextField
                 fullWidth
-                label="Horario de Formación"
-                name="horario_formacion"
-                value={formData.horario_formacion}
+                label="Número de Días de Inspección"
+                name="dias_inspeccion"
+                type="number"
+                value={formData.dias_inspeccion}
+                inputProps={{ min: 1 }}
                 onChange={handleChange}
                 margin="normal"
+                required
               />
-              <TextField
-                fullWidth
-                label="Responsable de Formación"
-                name="responsable_formacion"
-                value={formData.responsable_formacion}
-                onChange={handleChange}
-                margin="normal"
-              />
+
+              {/* CAMPOS PARA PLANTILLA 1 (Interna) y 2 (Externa) */}
+              {(selectedPlantilla === '1' || selectedPlantilla === '2') && (
+                <>
+                  {/* Auditor - Para Interna y Externa */}
+                  {opciones.Auditor && (
+                    <FormControl fullWidth sx={{ mb: 2 }}>
+                      <InputLabel>Auditor</InputLabel>
+                      <Select
+                        name="auditor"
+                        value={formData.auditor}
+                        label="Auditor"
+                        onChange={handleChange}
+                      >
+                        {opciones.Auditor.map(opt => (
+                          <MenuItem key={opt} value={opt}>{opt}</MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  )}
+
+                  {renderNormas()}
+
+                  {opciones.Modalidad && (
+                    <FormControl fullWidth sx={{ mb: 2 }}>
+                      <InputLabel>Modalidad</InputLabel>
+                      <Select
+                        name="modalidad"
+                        value={formData.modalidad}
+                        label="Modalidad"
+                        onChange={handleChange}
+                      >
+                        {opciones.Modalidad.map(opt => (
+                          <MenuItem key={opt} value={opt}>{opt}</MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  )}
+
+                  <TextField
+                    fullWidth
+                    label="Cultivo/Producto"
+                    name="cultivo_producto"
+                    value={formData.cultivo_producto}
+                    onChange={handleChange}
+                    margin="normal"
+                  />
+
+                  <TextField
+                    fullWidth
+                    label="Lugar"
+                    name="lugar"
+                    value={formData.lugar}
+                    onChange={handleChange}
+                    margin="normal"
+                  />
+                </>
+              )}
+
+              {/* CAMPOS PARA PLANTILLA 3 (Orden de Trabajo) */}
+              {selectedPlantilla === '3' && (
+                <>
+                  {opciones.Auditor && (
+                    <FormControl fullWidth sx={{ mb: 2 }}>
+                      <InputLabel>Auditor</InputLabel>
+                      <Select
+                        name="auditor"
+                        value={formData.auditor}
+                        label="Auditor"
+                        onChange={handleChange}
+                      >
+                        {opciones.Auditor.map(opt => (
+                          <MenuItem key={opt} value={opt}>{opt}</MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  )}
+
+                  {renderNormas()}
+                </>
+              )}
+
+              {/* PLANIFICACIÓN INTERNA - Campos adicionales */}
+              {selectedPlantilla === '1' && (
+                <>
+                  <TextField
+                    fullWidth
+                    label="Análisis"
+                    name="analisis"
+                    value={formData.analisis}
+                    onChange={handleChange}
+                    margin="normal"
+                  />
+                  <TextField
+                    fullWidth
+                    label="Viáticos"
+                    name="viaticos"
+                    value={formData.viaticos}
+                    onChange={handleChange}
+                    margin="normal"
+                  />
+                </>
+              )}
+
+              {/* PLANIFICACIÓN EXTERNA - Campos adicionales */}
+              {selectedPlantilla === '2' && (
+                <TextField
+                  fullWidth
+                  label="Viáticos"
+                  name="viaticos"
+                  value={formData.viaticos}
+                  onChange={handleChange}
+                  margin="normal"
+                />
+              )}
+
+              {/* ORDEN DE TRABAJO - Campos de Formación */}
+              {selectedPlantilla === '3' && (
+                <>
+                  <TextField
+                    fullWidth
+                    label="Tema de Formación"
+                    name="tema_formacion"
+                    value={formData.tema_formacion}
+                    onChange={handleChange}
+                    margin="normal"
+                  />
+                  <TextField
+                    fullWidth
+                    label="Fecha de Formación"
+                    name="fecha_formacion"
+                    type="date"
+                    value={formData.fecha_formacion}
+                    onChange={handleChange}
+                    margin="normal"
+                    InputLabelProps={{ shrink: true }}
+                  />
+                  <TextField
+                    fullWidth
+                    label="Horario de Formación"
+                    name="horario_formacion"
+                    value={formData.horario_formacion}
+                    onChange={handleChange}
+                    margin="normal"
+                  />
+                  <TextField
+                    fullWidth
+                    label="Responsable de Formación"
+                    name="responsable_formacion"
+                    value={formData.responsable_formacion}
+                    onChange={handleChange}
+                    margin="normal"
+                  />
+                </>
+              )}
+
+              {/* Campo Persona de Contacto solo para Planificación Interna */}
+              {selectedPlantilla === '1' && (
+                <TextField
+                  fullWidth
+                  label="Persona de Contacto"
+                  name="persona_contacto"
+                  value={formData.persona_contacto}
+                  onChange={handleChange}
+                  margin="normal"
+                />
+              )}
+
+              {selectedPlantilla === '1' && (
+                <TextField
+                  fullWidth
+                  multiline
+                  minRows={3}
+                  label="Indicaciones internas"
+                  name="indicaciones"
+                  value={formData.indicaciones}
+                  onChange={handleChange}
+                  margin="normal"
+                  helperText="Solo salen en la interna; no aparecen en la externa."
+                />
+              )}
+
+              <Button
+                variant="contained"
+                type="submit"
+                sx={{ mt: 3 }}
+                disabled={loading}
+                endIcon={loading ? <CircularProgress size={20} /> : <OpenInNewIcon />}
+              >
+                {loading ? 'Preparando...' : 'Vista previa y enviar'}
+              </Button>
             </>
           )}
-
-          {/* Campo Persona de Contacto solo para Planificación Interna */}
-          {selectedPlantilla === '1' && (
-            <TextField
-              fullWidth
-              label="Persona de Contacto"
-              name="persona_contacto"
-              value={formData.persona_contacto}
-              onChange={handleChange}
-              margin="normal"
-            />
-          )}
-
-          {selectedPlantilla === '1' && (
-            <TextField
-              fullWidth
-              multiline
-              minRows={3}
-              label="Indicaciones internas"
-              name="indicaciones"
-              value={formData.indicaciones}
-              onChange={handleChange}
-              margin="normal"
-              helperText="Solo salen en la interna; no aparecen en la externa."
-            />
-          )}
-
-          <Button
-            variant="contained"
-            type="submit"
-            sx={{ mt: 3 }}
-            disabled={loading}
-            endIcon={loading ? <CircularProgress size={20} /> : <OpenInNewIcon />}
-          >
-            {loading ? 'Preparando...' : 'Vista previa y enviar'}
-          </Button>
         </Box>
 
-        <Alert severity="info" sx={{ mt: 3 }}>
-          <strong>Cómo funciona:</strong> Completa el formulario y haz clic en "Vista previa y enviar".
-          Se abre un diálogo donde puedes ver exactamente cómo quedará el correo, elegir si enviarlo como
-          <strong> imagen</strong> o <strong>HTML</strong>, y al confirmar se descarga automáticamente un
-          archivo <strong>.eml</strong> que abre Outlook con el destinatario, asunto y cuerpo ya rellenados — solo tienes que darle a Enviar.
-          Con la <strong>Planificación Interna</strong> se descargan dos archivos: la interna y la externa.
-        </Alert>
+        {selectedPlantilla && (
+          <Alert severity="info" sx={{ mt: 3 }}>
+            <strong>Cómo funciona:</strong> Completa el formulario y haz clic en "Vista previa y enviar".
+            Se abre un diálogo donde puedes ver exactamente cómo quedará el correo, elegir si enviarlo como
+            <strong> imagen</strong> o <strong>HTML</strong>, y al confirmar se descarga automáticamente un
+            archivo <strong>.eml</strong> que abre Outlook con el destinatario, asunto y cuerpo ya rellenados — solo tienes que darle a Enviar.
+            Con la <strong>Planificación Interna</strong> se descargan dos archivos: la interna y la externa.
+          </Alert>
+        )}
       </CardContent>
 
       {/* Diálogo de Confirmación con Preview */}

@@ -1,4 +1,5 @@
 const db = require('../config/database');
+const { ALCANCES_NORMA_NUEVA } = require('../config/opcionesPlantilla');
 const { leerContactos, guardarContacto } = require('../config/contactosAuditores');
 
 // Obtener todas las opciones
@@ -60,7 +61,18 @@ const agregarOpcion = (req, res) => {
     const stmt = db.prepare(
       'INSERT INTO opciones (categoria, valor, creado_en) VALUES (?, ?, CURRENT_TIMESTAMP)'
     );
-    stmt.run(categoriaLimpia, opcionLimpia);
+    db.transaction(() => {
+      stmt.run(categoriaLimpia, opcionLimpia);
+
+      // Una norma nueva empieza con sus alcances, que luego se editan en Opciones
+      if (categoriaLimpia === 'Norma base') {
+        const categoriaAlcance = `Alcance ${opcionLimpia}`;
+        const tieneAlcances = db.prepare('SELECT 1 FROM opciones WHERE categoria = ?').get(categoriaAlcance);
+        if (!tieneAlcances) {
+          ALCANCES_NORMA_NUEVA.forEach((alcance) => stmt.run(categoriaAlcance, alcance));
+        }
+      }
+    })();
 
     res.json({ success: true, message: `Opción "${opcionLimpia}" agregada a ${categoriaLimpia}` });
   } catch (error) {

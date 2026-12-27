@@ -18,6 +18,7 @@ import {
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import { apiService } from '../utils/apiService';
+import { categoriasEditables } from '../utils/normas';
 import ConfigurarFirma from './ConfigurarFirma';
 
 const TabPanel = ({ children, value, index }) => {
@@ -39,17 +40,8 @@ const AdminOpciones = () => {
   const [contactos, setContactos] = useState({});
   const [contacto, setContacto] = useState({ nombre: '', telefono: '', email: '' });
 
-  // Cada norma tiene su propia lista de alcances; GLOBALG.A.P. tiene además sus tipos de visita
-  const categorias = [
-    'Norma base',
-    ...(opciones['Norma base'] || []).map((norma) => `Alcance ${norma}`),
-    'Tipo de visita',
-    'Tipo de visita GLOBALG.A.P.',
-    'Alcance',
-    'Modalidad',
-    'Auditor',
-  ];
-  const nombreCategoria = (cat) => ({ 'Norma base': 'Normas', Alcance: 'Alcance general' }[cat] || cat);
+  const categorias = categoriasEditables(opciones);
+  const nombreCategoria = (id) => categorias.find((c) => c.id === id)?.nombre || id;
 
   // Cargar opciones al montar
   useEffect(() => {
@@ -109,7 +101,7 @@ const AdminOpciones = () => {
       await cargarOpciones();
       
       setMessageType('success');
-      setMessage(`✅ Opción "${opcionGuardada}" agregada a ${selectedCategoria}`);
+      setMessage(`✅ Opción "${opcionGuardada}" agregada a ${nombreCategoria(selectedCategoria)}`);
       setNuevaOpcion('');
     } catch (error) {
       console.error('Error:', error);
@@ -161,7 +153,7 @@ const AdminOpciones = () => {
               onChange={(e) => setSelectedCategoria(e.target.value)}
             >
               {categorias.map(cat => (
-                <MenuItem key={cat} value={cat}>{nombreCategoria(cat)}</MenuItem>
+                <MenuItem key={cat.id} value={cat.id}>{cat.nombre}</MenuItem>
               ))}
             </Select>
           </FormControl>
@@ -230,7 +222,7 @@ const AdminOpciones = () => {
           <Alert severity="info">
             <strong>💡 Cómo usar:</strong>
             <ul style={{ margin: '0.5rem 0', paddingLeft: '1.5rem' }}>
-              <li>Selecciona una categoría (Normas, Alcance NOP, Auditor, etc.)</li>
+              <li>Selecciona una categoría (Normas, Alcance de NOP, Auditor, etc.)</li>
               <li>Escribe una nueva opción y presiona Enter o haz clic en "Agregar"</li>
               <li>Haz clic en el chip (X) para eliminar una opción</li>
               <li>Los cambios se guardan automáticamente en la base de datos</li>

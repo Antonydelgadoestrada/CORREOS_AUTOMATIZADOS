@@ -95,7 +95,7 @@ for (const sql of migrarColumnas) {
 // Cargar una sola vez los desplegables por norma. user_version evita que vuelvan
 // a aparecer las opciones que el usuario elimine después.
 if (db.pragma('user_version', { simple: true }) < 1) {
-  const opcionesPlantilla = require('./opcionesPlantilla');
+  const { OPCIONES_PLANTILLA } = require('./opcionesPlantilla');
   const { leerContactos } = require('./contactosAuditores');
   const normalizar = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
 
@@ -110,7 +110,7 @@ if (db.pragma('user_version', { simple: true }) < 1) {
       yaExiste.add(clave);
     };
 
-    Object.entries(opcionesPlantilla).forEach(([categoria, valores]) => {
+    Object.entries(OPCIONES_PLANTILLA).forEach(([categoria, valores]) => {
       valores.forEach((valor) => agregar(categoria, valor));
     });
     Object.keys(leerContactos()).forEach((nombre) => agregar('Auditor', nombre));
