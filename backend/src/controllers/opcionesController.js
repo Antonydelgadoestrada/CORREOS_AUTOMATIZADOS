@@ -1,127 +1,90 @@
-const db = require('../config/database');
-const { ALCANCES_NORMA_NUEVA } = require('../config/opcionesPlantilla');
-const { leerContactos, guardarContacto } = require('../config/contactosAuditores');
+const { supabase, ejecutar, obtenerTodo, responderError } = require('../config/supabase');
 
-// Obtener todas las opciones
-const obtenerOpciones = (req, res) => {
+// Obtener todas las opciones, agrupadas por categoría
+const obtenerOpciones = async (req, res) => {
   try {
-    const stmt = db.prepare(`
-      SELECT categoria, valor FROM opciones
-      ORDER BY categoria,
-        -- Los desplegables por norma conservan el orden del Word
-        CASE WHEN categoria = 'Norma base' OR categoria LIKE 'Alcance %' OR categoria LIKE 'Tipo de visita%'
-          THEN id END,
-        valor
-    `);
-    const rows = stmt.all();
-    
-    const opciones = {};
-    rows.forEach(row => {
-      if (!opciones[row.categoria]) {
-        opciones[row.categoria] = [];
-      }
-      opciones[row.categoria].push(row.valor);
-    });
+    const filas = await obtenerTodo(() => supabase
+      .from('v_opciones')
+      .select('categoria, valor')
+      .order('categoria')
+      .order('orden')
+      .order('valor'));
 
+    const opciones = {};
+    filas.forEach(({ categoria, valor }) => {
+      (opciones[categoria] ||= []).push(valor);
+    });
     res.json(opciones);
   } catch (error) {
-    console.error('Error obteniendo opciones:', error);
-    res.status(500).json({ error: 'Error obteniendo opciones' });
+    responderError(res, error);
   }
 };
 
 // Agregar nueva opción
-const agregarOpcion = (req, res) => {
+const agregarOpcion = async (req, res) => {
   try {
-    const { categoria, opcion } = req.body;
+    const categoria = req.body.categoria?.trim();
+    const opcion = req.body.opcion?.trim();
+    if (!categoria) return res.status(400).json({ error: 'La categoría es requerida' });
+    if (!opcion) return res.status(400).json({ error: 'La opción no puede estar vacía' });
 
-    // Validar que categoria y opcion no estén vacíos
-    if (!categoria || !categoria.trim()) {
-      return res.status(400).json({ error: 'La categoría es requerida' });
-    }
-
-    if (!opcion || !opcion.trim()) {
-      return res.status(400).json({ error: 'La opción no puede estar vacía' });
-    }
-
-    // Trimear valores
-    const categoriaLimpia = categoria.trim();
-    const opcionLimpia = opcion.trim();
-
-    // Verificar si ya existe
-    const existente = db.prepare(
-      'SELECT * FROM opciones WHERE LOWER(categoria) = LOWER(?) AND LOWER(valor) = LOWER(?)'
-    ).get(categoriaLimpia, opcionLimpia);
-
-    if (existente) {
-      return res.status(400).json({ error: 'La opción ya existe' });
-    }
-
-    // Insertar nueva opción
-    const stmt = db.prepare(
-      'INSERT INTO opciones (categoria, valor, creado_en) VALUES (?, ?, CURRENT_TIMESTAMP)'
-    );
-    db.transaction(() => {
-      stmt.run(categoriaLimpia, opcionLimpia);
-
-      // Una norma nueva empieza con sus alcances, que luego se editan en Opciones
-      if (categoriaLimpia === 'Norma base') {
-        const categoriaAlcance = `Alcance ${opcionLimpia}`;
-        const tieneAlcances = db.prepare('SELECT 1 FROM opciones WHERE categoria = ?').get(categoriaAlcance);
-        if (!tieneAlcances) {
-          ALCANCES_NORMA_NUEVA.forEach((alcance) => stmt.run(categoriaAlcance, alcance));
-        }
-      }
-    })();
-
-    res.json({ success: true, message: `Opción "${opcionLimpia}" agregada a ${categoriaLimpia}` });
+    await ejecutar(supabase.rpc('agregar_opcion', { p_categoria: categoria, p_valor: opcion }));
+    res.json({ success: true, message: `Opción "${opcion}" agregada a ${categoria}` });
   } catch (error) {
-    console.error('Error agregando opción:', error);
-    res.status(500).json({ error: 'Error agregando opción' });
+    responderError(res, error);
   }
 };
 
 // Eliminar opción
-const eliminarOpcion = (req, res) => {
+const eliminarOpcion = async (req, res) => {
   try {
     const { categoria, opcion } = req.body;
-
     if (!categoria || !opcion) {
       return res.status(400).json({ error: 'Categoría y opción son requeridas' });
     }
 
-    const stmt = db.prepare(
-      'DELETE FROM opciones WHERE categoria = ? AND valor = ?'
-    );
-    stmt.run(categoria, opcion);
-
+    await ejecutar(supabase.rpc('eliminar_opcion', { p_categoria: categoria, p_valor: opcion }));
     res.json({ success: true, message: `Opción "${opcion}" eliminada` });
   } catch (error) {
-    console.error('Error eliminando opción:', error);
-    res.status(500).json({ error: 'Error eliminando opción' });
+    responderError(res, error);
   }
 };
 
-// Teléfono y correo de los auditores
-const obtenerContactosAuditores = (req, res) => {
+// Teléfono y correo de los auditores, por nombre
+const leerContactos = async () => {
+  const auditores = await obtenerTodo(() => supabase
+    .from('auditores')
+    .select('nombre, telefono, email')
+    .eq('activo', true)
+    .order('nombre'));
+  return Object.fromEntries(auditores.map(({ nombre, telefono, email }) =>
+    [nombre, { telefono: telefono || '', email: email || '' }]));
+};
+
+const obtenerContactosAuditores = async (req, res) => {
   try {
-    res.json(leerContactos());
+    res.json(await leerContactos());
   } catch (error) {
-    console.error('Error obteniendo contactos:', error);
-    res.status(500).json({ error: 'Error obteniendo los contactos de los auditores' });
+    responderError(res, error);
   }
 };
 
-const actualizarContactoAuditor = (req, res) => {
+const actualizarContactoAuditor = async (req, res) => {
   try {
     const { nombre, telefono, email } = req.body;
-    if (!nombre || !nombre.trim()) {
+    if (!nombre?.trim()) {
       return res.status(400).json({ error: 'El nombre del auditor es requerido' });
     }
-    res.json(guardarContacto(nombre.trim(), { telefono, email }));
+
+    const actualizados = await ejecutar(supabase
+      .from('auditores')
+      .update({ telefono: telefono || null, email: email || null })
+      .eq('nombre', nombre.trim())
+      .select('id'));
+    if (actualizados.length === 0) return res.status(404).json({ error: 'Auditor no encontrado' });
+    res.json(await leerContactos());
   } catch (error) {
-    console.error('Error guardando contacto:', error);
-    res.status(500).json({ error: 'Error guardando el contacto del auditor' });
+    responderError(res, error);
   }
 };
 

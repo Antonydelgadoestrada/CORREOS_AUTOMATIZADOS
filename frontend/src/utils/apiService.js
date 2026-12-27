@@ -13,8 +13,9 @@ const handleResponse = async (response) => {
 };
 
 export const apiService = {
-  async enviarCorreo(datos) {
-    const response = await fetch(`${API_URL}/enviar-correo`, {
+  // Registra la inspección con sus normas y los correos generados
+  async registrarPlanificacion(datos) {
+    const response = await fetch(`${API_URL}/planificaciones`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(datos),
@@ -33,6 +34,11 @@ export const apiService = {
 
   async obtenerCorreos() {
     const response = await fetch(`${API_URL}/correos-enviados`);
+    return handleResponse(response);
+  },
+
+  async obtenerCorreo(id) {
+    const response = await fetch(`${API_URL}/correos-enviados/${id}`);
     return handleResponse(response);
   },
 
@@ -67,15 +73,6 @@ export const apiService = {
   async actualizarContactoAuditor(datos) {
     const response = await fetch(`${API_URL}/auditores/contactos`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(datos),
-    });
-    return handleResponse(response);
-  },
-
-  async crearEvento(datos) {
-    const response = await fetch(`${API_URL}/eventos-inspecciones`, {
-      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(datos),
     });

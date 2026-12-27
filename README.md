@@ -9,7 +9,7 @@
 ✅ **Envío de Correos**
 - 3 plantillas predefinidas (Planificación Interna, Externa, Orden de Trabajo)
 - Generación de tablas HTML para Outlook
-- Almacenamiento en base de datos local
+- Almacenamiento en Supabase (PostgreSQL)
 
 ✅ **Calendario de Inspecciones**
 - Visualización interactiva de eventos
@@ -39,7 +39,7 @@
 |------|-----------|
 | **Frontend** | React 18 + Material-UI + FullCalendar |
 | **Backend** | Node.js + Express.js |
-| **Base de Datos** | SQLite 3 (archivo portátil .db) |
+| **Base de Datos** | Supabase (PostgreSQL) |
 | **Build/Deploy** | npm + Static files |
 
 ---
@@ -110,19 +110,17 @@ CORREOS_AUTOMATIZADOS/
 │   ├── src/
 │   │   ├── index.js           # Servidor principal
 │   │   ├── config/
-│   │   │   └── database.js    # Conexión SQLite
+│   │   │   └── supabase.js    # Conexión a Supabase
 │   │   ├── controllers/
 │   │   │   └── emailController.js
 │   │   ├── routes/
 │   │   │   └── emailRoutes.js
-│   │   ├── services/
-│   │   │   └── emailService.js
 │   │   └── utils/
 │   ├── scripts/
-│   │   └── migrarDatos.js     # Script de migración
-│   ├── data/
-│   │   └── correos.db         # Base de datos
+│   │   └── importarAuditores.js # Copia los auditores a Supabase
 │   └── package.json
+│
+├── supabase/migrations/        # Tablas y catálogos de la base
 │
 ├── frontend/
 │   ├── src/
@@ -146,14 +144,15 @@ CORREOS_AUTOMATIZADOS/
 
 ## ⚙️ Configuración
 
-### .env
+### backend/.env
 
 ```env
 # Puerto
 PORT=5000
 
-# Base de datos
-DB_PATH=./data/correos.db
+# Supabase (la clave secreta no se comparte ni se sube a git)
+SUPABASE_URL=https://tu-proyecto.supabase.co
+SUPABASE_SECRET_KEY=sb_secret_...
 
 # Ambiente
 NODE_ENV=production
@@ -166,37 +165,13 @@ FRONTEND_URL=http://localhost:5000
 
 ## 🗄️ Base de Datos
 
-### Tablas
+La estructura está en `supabase/migrations/`.
 
-**plantillas** (3 email templates)
-```
-id, nombre, asunto, contenido_html, creado_en
-```
+- **Opciones:** `normas`, `familias_norma`, `alcances`, `norma_alcances`, `alcances_generales`, `tipos_visita`, `familia_tipos_visita`, `modalidades`, `auditores`
+- **Planificaciones:** `operadores`, `inspecciones`, `inspeccion_normas`, `inspeccion_norma_lineas`, `inspeccion_alcances`, `formaciones`, `reprogramaciones`
+- **Correos:** `plantillas`, `correos`, `firma_empresa`
 
-**opciones** (60+ valores)
-```
-id, categoria (Auditor/Norma/Alcance/Modalidad), valor, creado_en
-```
-
-**correos_enviados** (email history)
-```
-id, destinatario, asunto, contenido, contenido_html, productor, fecha_envio
-```
-
-**eventos_inspecciones** (calendar events)
-```
-id, titulo, fecha_inicio, fecha_fin, estado, descripcion, creado_en
-```
-
-### Respaldar Datos
-
-```bash
-# Copiar archivo
-copy backend/data/correos.db backup_correos.db
-
-# Restaurar
-copy backup_correos.db backend/data/correos.db
-```
+Las tablas solo se pueden leer y escribir con la clave secreta, que usa el backend.
 
 ---
 
@@ -204,22 +179,23 @@ copy backup_correos.db backend/data/correos.db
 
 ### Correos
 ```
-POST   /api/enviar-correo
+POST   /api/planificaciones
 GET    /api/correos-enviados
+GET    /api/correos-enviados/:id
 ```
 
 ### Inspecciones
 ```
-GET    /api/eventos
-GET    /api/eventos/mes/:anio/:mes
-PUT    /api/eventos/reprogramar
+GET    /api/eventos-inspecciones
+GET    /api/inspecciones-por-mes?anio=2027&mes=1
+PUT    /api/eventos-inspecciones/:id/reprogramar
 ```
 
 ### Opciones
 ```
 GET    /api/opciones
 POST   /api/opciones
-DELETE /api/opciones/:id
+DELETE /api/opciones
 ```
 
 ---
@@ -317,31 +293,26 @@ El backend sirve automáticamente los archivos compilados.
 | `node no reconocido` | Instala Node.js desde nodejs.org |
 | Puerto 5000 ocupado | Cambia `PORT=5000` a `PORT=5001` en `.env` |
 | App no carga datos | Espera 5-10 segundos, recarga con F5 |
-| `correos.db` no existe | Ejecuta `npm start` una vez |
+| Faltan `SUPABASE_URL` y `SUPABASE_SECRET_KEY` | Complétalas en `backend/.env` |
 
 ---
 
 ## 🔐 Notas de Seguridad
 
 ⚠️ **IMPORTANTE:**
-- Datos almacenados localmente en `backend/data/correos.db`
-- Sin autenticación (aplicación local)
-- Respalda frecuentemente
-- Si pierdes USB, pierdes datos
+- Datos almacenados en Supabase; se necesita internet
+- Sin inicio de sesión: quien abra la aplicación ve todos los datos
+- La clave secreta de Supabase va solo en `backend/.env`
 
 ---
 
 ## 📝 Migración de Datos
 
-Para importar datos de una versión anterior:
+Para copiar a Supabase los auditores de la versión anterior, con su teléfono y correo:
 
 ```bash
-# Ejecutar script (ya hecho)
-node backend/scripts/migrarDatos.js
-
-# Importa:
-# - 3 Plantillas
-# - 60+ Opciones
+cd backend
+node scripts/importarAuditores.js
 ```
 
 ---
@@ -351,7 +322,7 @@ node backend/scripts/migrarDatos.js
 Revisa:
 - ¿Node.js instalado? → `node --version`
 - ¿Puerto libre? → `netstat -ano | findstr :5000`
-- ¿Archivo correos.db existe? → `backend/data/correos.db`
+- ¿Claves de Supabase? → `backend/.env`
 - ¿Frontend compilado? → `frontend/build/`
 
 ---
@@ -359,7 +330,7 @@ Revisa:
 ## 📄 Versión
 
 - **Versión**: 1.0 Portable
-- **Tipo**: Aplicación Offline-First
+- **Tipo**: Aplicación local con base de datos en Supabase
 - **Última actualización**: Febrero 2026
 
 ---
