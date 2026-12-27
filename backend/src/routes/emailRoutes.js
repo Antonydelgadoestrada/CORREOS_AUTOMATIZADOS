@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { enviarCorreoController, enviarCorreoAutomaticamente, obtenerCorreosEnviados, obtenerEventosInspecciones, obtenerInspeccionesPorMes, reprogramarInspeccion, obtenerFirma, actualizarFirma } = require('../controllers/emailController');
-const { obtenerOpciones, agregarOpcion, eliminarOpcion } = require('../controllers/opcionesController');
+const { obtenerOpciones, agregarOpcion, eliminarOpcion, obtenerContactosAuditores, actualizarContactoAuditor } = require('../controllers/opcionesController');
 const { crearEventoInspeccion } = require('../controllers/eventosController');
 
 // Ruta para enviar correo (solo guardar)
@@ -29,6 +29,10 @@ router.post('/eventos-inspecciones', crearEventoInspeccion);
 router.get('/opciones', obtenerOpciones);
 router.post('/opciones', agregarOpcion);
 router.delete('/opciones', eliminarOpcion);
+
+// Rutas para teléfono y correo de los auditores
+router.get('/auditores/contactos', obtenerContactosAuditores);
+router.put('/auditores/contactos', actualizarContactoAuditor);
 
 // Rutas para firma empresa
 router.get('/firma', obtenerFirma);

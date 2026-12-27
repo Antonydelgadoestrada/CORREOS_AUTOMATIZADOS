@@ -7,3 +7,6 @@ yarn-debug.log*
 yarn-error.log*
 .DS_Store
 *.pem
+
+# Teléfonos y correos de los auditores (datos personales)
+data/contactos_auditores.json

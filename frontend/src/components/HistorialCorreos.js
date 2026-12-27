@@ -85,16 +85,27 @@ const HistorialCorreos = () => {
   };
 
   const handleDescargarComoImagen = async () => {
-    if (!selectedCorreo || !selectedCorreo.contenido_html) {
+    if (!selectedCorreo || (!selectedCorreo.imagen_base64 && !selectedCorreo.contenido_html)) {
       setMessageType('warning');
-      setMessage('⚠️ No hay contenido HTML disponible para descargar');
+      setMessage('⚠️ No hay contenido ni imagen disponible para descargar');
       return;
     }
 
     try {
       setDescargando(true);
-      const nombreArchivo = `Plantilla_${selectedCorreo.asunto.replace(/\s+/g, '_')}_${selectedCorreo.id}`;
-      await descargarHTMLComoImagen(selectedCorreo.contenido_html, nombreArchivo);
+      const nombreArchivo = `Afiche_${(selectedCorreo.asunto || 'Correo').replace(/[^a-zA-Z0-9_-]/g, '_')}_${selectedCorreo.id}`;
+      
+      // Si el correo ya tiene su imagen base64 guardada, descargarla directamente
+      if (selectedCorreo.imagen_base64) {
+        const link = document.createElement('a');
+        link.href = selectedCorreo.imagen_base64;
+        link.download = `${nombreArchivo}.png`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } else {
+        await descargarHTMLComoImagen(selectedCorreo.contenido_html, nombreArchivo);
+      }
       
       setMessageType('success');
       setMessage('✅ Imagen descargada exitosamente');
@@ -112,13 +123,20 @@ const HistorialCorreos = () => {
   };
 
   const formatearFecha = (fecha) => {
-    return new Date(fecha).toLocaleDateString('es-ES', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    if (!fecha) return '';
+    try {
+      const d = new Date(fecha);
+      if (isNaN(d.getTime())) return String(fecha);
+      return d.toLocaleDateString('es-ES', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch (e) {
+      return String(fecha);
+    }
   };
 
   const filtrarCorreos = () => {
@@ -299,6 +317,7 @@ const HistorialCorreos = () => {
                     <TableCell><strong>Productor</strong></TableCell>
                     <TableCell><strong>Destinatario</strong></TableCell>
                     <TableCell><strong>Asunto</strong></TableCell>
+                    <TableCell><strong>Formato</strong></TableCell>
                     <TableCell><strong>Fecha</strong></TableCell>
                     <TableCell align="center"><strong>Acciones</strong></TableCell>
                   </TableRow>
@@ -310,6 +329,14 @@ const HistorialCorreos = () => {
                       <TableCell>{correo.destinatario}</TableCell>
                       <TableCell sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {correo.asunto}
+                      </TableCell>
+                      <TableCell>
+                        <Chip
+                          label={correo.modo_envio === 'imagen' ? 'Afiche PNG' : 'HTML'}
+                          size="small"
+                          color={correo.modo_envio === 'imagen' ? 'primary' : 'default'}
+                          variant="outlined"
+                        />
                       </TableCell>
                       <TableCell>{formatearFecha(correo.fecha_envio || correo.created_at)}</TableCell>
                       <TableCell align="center">
@@ -438,7 +465,7 @@ const HistorialCorreos = () => {
                   },
                 }}
               >
-                {selectedCorreo.imagen_base64 && selectedCorreo.modo_envio === 'imagen' ? (
+                {selectedCorreo.imagen_base64 ? (
                   <Box sx={{ textAlign: 'center' }}>
                     <img
                       src={selectedCorreo.imagen_base64}
@@ -475,9 +502,9 @@ const HistorialCorreos = () => {
                 color="primary"
                 startIcon={<GetAppIcon />}
                 onClick={handleDescargarComoImagen}
-                disabled={descargando || !selectedCorreo.contenido_html}
+                disabled={descargando || (!selectedCorreo.imagen_base64 && !selectedCorreo.contenido_html)}
               >
-                {descargando ? <CircularProgress size="1.25rem" color="inherit" /> : 'Descargar como Imagen'}
+                {descargando ? <CircularProgress size="1.25rem" color="inherit" /> : (selectedCorreo.imagen_base64 ? 'Descargar Afiche (PNG)' : 'Descargar como Imagen')}
               </Button>
               <Button onClick={handleCloseDetalle} variant="outlined" color="inherit">
                 Cerrar
