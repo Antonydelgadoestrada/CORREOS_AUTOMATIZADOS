@@ -3,7 +3,7 @@ import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import interactionPlugin from '@fullcalendar/interaction';
-import { Card, CardContent, CardHeader, Box, Grid, Typography, Chip, Dialog, DialogContent, DialogTitle, Button, Alert, CircularProgress, TextField } from '@mui/material';
+import { Card, CardContent, CardHeader, Box, Grid, Typography, Chip, Dialog, DialogContent, DialogTitle, Button, Alert, CircularProgress, TextField, Drawer, Divider } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import ImageIcon from '@mui/icons-material/Image';
 import { apiService } from '../utils/apiService';
@@ -21,6 +21,7 @@ const Calendar = () => {
   const [events, setEvents] = useState([]);
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [openDialog, setOpenDialog] = useState(false);
+  const [openMasDetalles, setOpenMasDetalles] = useState(false);
   const [openReprogramarDialog, setOpenReprogramarDialog] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -432,7 +433,18 @@ const Calendar = () => {
                   </Typography>
                 </Grid>
 
-                <Grid item xs={12}>
+                <Grid item xs={12} sm={6}>
+                  <Button 
+                    variant="outlined" 
+                    color="primary" 
+                    fullWidth
+                    onClick={() => setOpenMasDetalles(true)}
+                  >
+                    📋 Más detalles
+                  </Button>
+                </Grid>
+
+                <Grid item xs={12} sm={6}>
                   <Button 
                     variant="contained" 
                     color="secondary" 
@@ -447,6 +459,57 @@ const Calendar = () => {
           </DialogContent>
         </Dialog>
       )}
+
+      {/* Drawer lateral derecho con todos los detalles */}
+      <Drawer
+        anchor="right"
+        open={openMasDetalles}
+        onClose={() => setOpenMasDetalles(false)}
+        PaperProps={{ sx: { width: { xs: '100%', sm: 420 }, p: 3 } }}
+      >
+        {selectedEvent && (
+          <Box>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+              <Typography variant="h6">📋 Detalles Completos</Typography>
+              <Button onClick={() => setOpenMasDetalles(false)} size="small">
+                <CloseIcon />
+              </Button>
+            </Box>
+            <Divider sx={{ mb: 2 }} />
+            <Grid container spacing={1.5}>
+              {[
+                ['Operador', selectedEvent.extendedProps.operador],
+                ['Número de Operador', selectedEvent.extendedProps.numero_operador],
+                ['Estado', selectedEvent.extendedProps.estado],
+                ['Fecha Inicio', selectedEvent.start ? selectedEvent.start.toLocaleDateString('es-ES') : 'N/A'],
+                ['Fecha Fin', selectedEvent.extendedProps.fecha_fin_real || 'N/A'],
+                ['Días de Inspección', selectedEvent.extendedProps.dias_inspeccion],
+                ['Auditor', selectedEvent.extendedProps.auditor],
+                ['Norma', selectedEvent.extendedProps.norma],
+                ['Alcance', selectedEvent.extendedProps.alcance],
+                ['Tipo', selectedEvent.extendedProps.tipo],
+                ['Modalidad', selectedEvent.extendedProps.modalidad],
+                ['Cultivo / Producto', selectedEvent.extendedProps.cultivo_producto],
+                ['Lugar', selectedEvent.extendedProps.lugar],
+                ['Persona de Contacto', selectedEvent.extendedProps.persona_contacto],
+                ['Análisis', selectedEvent.extendedProps.analisis],
+                ['Viáticos', selectedEvent.extendedProps.viaticos],
+                ['Indicaciones', selectedEvent.extendedProps.indicaciones],
+                ['Descripción', selectedEvent.extendedProps.descripcion],
+              ].map(([label, val]) => (
+                <Grid item xs={12} key={label}>
+                  <Typography variant="caption" color="textSecondary" display="block">
+                    {label}
+                  </Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 500, whiteSpace: 'pre-wrap' }}>
+                    {val || 'N/A'}
+                  </Typography>
+                </Grid>
+              ))}
+            </Grid>
+          </Box>
+        )}
+      </Drawer>
 
       {/* Dialog para reprogramar */}
       <Dialog open={openReprogramarDialog} onClose={handleCloseReprogramarDialog} maxWidth="sm" fullWidth>
