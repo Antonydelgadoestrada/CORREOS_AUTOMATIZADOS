@@ -26,6 +26,7 @@ import {
   Tab,
   Checkbox,
   ListItemText,
+  Autocomplete,
 } from '@mui/material';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import ImageIcon from '@mui/icons-material/Image';
@@ -578,19 +579,20 @@ const EmailForm = () => {
 
         <Box component="form" onSubmit={handleOpenOutlook}>
           {/* Selector de Plantilla */}
-          <FormControl fullWidth sx={{ mb: 3 }}>
-            <InputLabel>Selecciona Plantilla</InputLabel>
-            <Select
-              value={selectedPlantilla}
-              label="Selecciona Plantilla"
-              onChange={handlePlantillaChange}
-              required
-            >
-              {PLANTILLAS.map(p => (
-                <MenuItem key={p.id} value={String(p.id)}>{NOMBRES_DOCUMENTO[p.tipo]}</MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+          <Autocomplete
+            fullWidth
+            sx={{ mb: 3 }}
+            options={PLANTILLAS}
+            getOptionLabel={(p) => NOMBRES_DOCUMENTO[p.tipo] || ''}
+            value={PLANTILLAS.find((p) => String(p.id) === String(selectedPlantilla)) || null}
+            onChange={(_, newValue) =>
+              handlePlantillaChange({ target: { value: newValue ? String(newValue.id) : '' } })
+            }
+            noOptionsText="Sin coincidencias"
+            renderInput={(params) => (
+              <TextField {...params} label="Selecciona Plantilla" required={!selectedPlantilla} />
+            )}
+          />
 
           {!selectedPlantilla && (
             <Typography color="text.secondary" align="center" sx={{ py: 6 }}>
@@ -684,37 +686,33 @@ const EmailForm = () => {
                 <>
                   {/* Auditor - Para Interna y Externa */}
                   {opciones.Auditor && (
-                    <FormControl fullWidth sx={{ mb: 2 }}>
-                      <InputLabel>Auditor</InputLabel>
-                      <Select
-                        name="auditor"
-                        value={formData.auditor}
-                        label="Auditor"
-                        onChange={handleChange}
-                      >
-                        {opciones.Auditor.map(opt => (
-                          <MenuItem key={opt} value={opt}>{opt}</MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
+                    <Autocomplete
+                      fullWidth
+                      sx={{ mb: 2 }}
+                      options={opciones.Auditor}
+                      value={formData.auditor || null}
+                      onChange={(_, newValue) =>
+                        handleChange({ target: { name: 'auditor', value: newValue || '' } })
+                      }
+                      noOptionsText="Sin coincidencias"
+                      renderInput={(params) => <TextField {...params} label="Auditor" />}
+                    />
                   )}
 
                   {renderNormas()}
 
                   {opciones.Modalidad && (
-                    <FormControl fullWidth sx={{ mb: 2 }}>
-                      <InputLabel>Modalidad</InputLabel>
-                      <Select
-                        name="modalidad"
-                        value={formData.modalidad}
-                        label="Modalidad"
-                        onChange={handleChange}
-                      >
-                        {opciones.Modalidad.map(opt => (
-                          <MenuItem key={opt} value={opt}>{opt}</MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
+                    <Autocomplete
+                      fullWidth
+                      sx={{ mb: 2 }}
+                      options={opciones.Modalidad}
+                      value={formData.modalidad || null}
+                      onChange={(_, newValue) =>
+                        handleChange({ target: { name: 'modalidad', value: newValue || '' } })
+                      }
+                      noOptionsText="Sin coincidencias"
+                      renderInput={(params) => <TextField {...params} label="Modalidad" />}
+                    />
                   )}
 
                   <TextField
@@ -741,19 +739,17 @@ const EmailForm = () => {
               {selectedPlantilla === '3' && (
                 <>
                   {opciones.Auditor && (
-                    <FormControl fullWidth sx={{ mb: 2 }}>
-                      <InputLabel>Auditor</InputLabel>
-                      <Select
-                        name="auditor"
-                        value={formData.auditor}
-                        label="Auditor"
-                        onChange={handleChange}
-                      >
-                        {opciones.Auditor.map(opt => (
-                          <MenuItem key={opt} value={opt}>{opt}</MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
+                    <Autocomplete
+                      fullWidth
+                      sx={{ mb: 2 }}
+                      options={opciones.Auditor}
+                      value={formData.auditor || null}
+                      onChange={(_, newValue) =>
+                        handleChange({ target: { name: 'auditor', value: newValue || '' } })
+                      }
+                      noOptionsText="Sin coincidencias"
+                      renderInput={(params) => <TextField {...params} label="Auditor" />}
+                    />
                   )}
 
                   {renderNormas()}
