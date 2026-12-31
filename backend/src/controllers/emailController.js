@@ -111,6 +111,25 @@ const obtenerCorreosEnviados = async (req, res) => {
   }
 };
 
+// Obtener un correo por ID
+const obtenerCorreo = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { data: correo, error } = await supabase
+      .from('correos_enviados')
+      .select('id, destinatario, asunto, contenido, contenido_html, productor, fecha_envio, imagen_base64, modo_envio')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!correo) return res.status(404).json({ error: 'Correo no encontrado' });
+    res.json(correo);
+  } catch (error) {
+    console.error('Error:', error);
+    res.status(500).json({ error: 'Error obteniendo correo' });
+  }
+};
+
 // Obtener eventos de inspecciones para el calendario
 const obtenerEventosInspecciones = async (req, res) => {
   try {
@@ -278,6 +297,7 @@ module.exports = {
   enviarCorreoController,
   enviarCorreoAutomaticamente,
   obtenerCorreosEnviados,
+  obtenerCorreo,
   obtenerEventosInspecciones,
   obtenerInspeccionesPorMes,
   reprogramarInspeccion,

@@ -63,4 +63,16 @@ const crearEventoInspeccion = async (req, res) => {
   }
 };
 
-module.exports = { crearEventoInspeccion };
+const {
+  obtenerEventosInspecciones,
+  obtenerInspeccionesPorMes,
+  reprogramarInspeccion,
+} = require('./emailController');
+
+module.exports = {
+  crearEventoInspeccion,
+  crearPlanificacion: crearEventoInspeccion,
+  obtenerEventosInspecciones,
+  obtenerInspeccionesPorMes,
+  reprogramarInspeccion,
+};
