@@ -949,8 +949,6 @@ const EmailForm = () => {
               border: '1px solid #dcdfe6',
               borderRadius: 2,
               backgroundColor: '#f4f6f8',
-              maxHeight: 460,
-              overflow: 'auto',
               p: 2,
               display: 'flex',
               justifyContent: 'center',
