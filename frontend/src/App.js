@@ -136,8 +136,7 @@ function App() {
             >
               <Tab icon={<MailIcon />} iconPosition="start" label="Enviar Correo" />
               <Tab icon={<EventIcon />} iconPosition="start" label="Calendario" />
-              <Tab icon={<AssessmentIcon />} iconPosition="start" label="Reporte" />
-              <Tab icon={<HistoryIcon />} iconPosition="start" label="Historial" />
+              <Tab icon={<AssessmentIcon />} iconPosition="start" label="Reporte e Historial" />
               <Tab icon={<SettingsIcon />} iconPosition="start" label="Opciones" />
             </Tabs>
           </Box>
@@ -150,11 +149,11 @@ function App() {
           </TabPanel>
           <TabPanel value={currentTab} index={2}>
             <ReporteInspecciones />
+            <Box sx={{ mt: 4 }}>
+              <HistorialCorreos />
+            </Box>
           </TabPanel>
           <TabPanel value={currentTab} index={3}>
-            <HistorialCorreos />
-          </TabPanel>
-          <TabPanel value={currentTab} index={4}>
             <AdminOpciones />
           </TabPanel>
         </Container>
