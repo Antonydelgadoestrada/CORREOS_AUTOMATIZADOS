@@ -865,9 +865,9 @@ const EmailForm = () => {
                 type="submit"
                 sx={{ mt: 3 }}
                 disabled={loading}
-                endIcon={loading ? <CircularProgress size={20} /> : <OpenInNewIcon />}
+                endIcon={loading ? <CircularProgress size={20} /> : <ImageIcon />}
               >
-                {loading ? 'Preparando...' : 'Vista previa y enviar'}
+                {loading ? 'Preparando...' : 'Guardar y descargar'}
               </Button>
             </>
           )}
