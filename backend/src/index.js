@@ -100,6 +100,5 @@ app.use((err, req, res, next) => {
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`✅ Servidor corriendo en puerto ${PORT}`);
-  console.log(`✅ Base de datos SQLite portátil iniciada`);
   console.log(`📱 Accede a: http://localhost:${PORT}`);
 });

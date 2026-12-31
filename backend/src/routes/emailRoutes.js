@@ -1,8 +1,8 @@
 const express = require('express');
 const router = express.Router();
-const { enviarCorreoController, enviarCorreoAutomaticamente, obtenerCorreosEnviados, obtenerEventosInspecciones, obtenerInspeccionesPorMes, reprogramarInspeccion, obtenerFirma, actualizarFirma } = require('../controllers/emailController');
+const { enviarCorreoController, enviarCorreoAutomaticamente, obtenerCorreosEnviados, obtenerCorreo, obtenerFirma, actualizarFirma } = require('../controllers/emailController');
 const { obtenerOpciones, agregarOpcion, eliminarOpcion, obtenerContactosAuditores, actualizarContactoAuditor } = require('../controllers/opcionesController');
-const { crearEventoInspeccion } = require('../controllers/eventosController');
+const { crearPlanificacion, obtenerEventosInspecciones, obtenerInspeccionesPorMes, reprogramarInspeccion } = require('../controllers/eventosController');
 
 // Ruta para enviar correo (solo guardar)
 router.post('/enviar-correo', enviarCorreoController);
@@ -12,6 +12,7 @@ router.post('/enviar-correo-automatico', enviarCorreoAutomaticamente);
 
 // Ruta para obtener correos enviados
 router.get('/correos-enviados', obtenerCorreosEnviados);
+router.get('/correos-enviados/:id', obtenerCorreo);
 
 // Ruta para obtener eventos de inspecciones
 router.get('/eventos-inspecciones', obtenerEventosInspecciones);
@@ -22,8 +23,8 @@ router.get('/inspecciones-por-mes', obtenerInspeccionesPorMes);
 // Ruta para reprogramar una inspección
 router.put('/eventos-inspecciones/:id/reprogramar', reprogramarInspeccion);
 
-// Ruta para crear evento de inspección
-router.post('/eventos-inspecciones', crearEventoInspeccion);
+// Ruta para registrar una planificación (inspección, normas y correos)
+router.post('/planificaciones', crearPlanificacion);
 
 // Rutas para opciones
 router.get('/opciones', obtenerOpciones);

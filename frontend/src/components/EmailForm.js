@@ -36,7 +36,7 @@ import html2canvas from 'html2canvas';
 import { apiService } from '../utils/apiService';
 import { calcularFechaFin } from '../utils/fechas';
 import { capturarHTML } from '../utils/htmlToImage';
-import { actualizarNormas, textoNorma, textoTipo } from '../utils/normas';
+import { actualizarNormas, textoNorma } from '../utils/normas';
 import {
   ANALISIS_POR_DEFECTO,
   NOMBRES_DOCUMENTO,
@@ -246,33 +246,18 @@ const EmailForm = () => {
         listos.push({ ...doc, imagen });
       }
 
-      for (const doc of listos) {
-        await apiService.enviarCorreo({
-          destinatario: doc.destinatario || 'Sin destinatario',
+      // Una sola inspección en el calendario, aunque salgan dos documentos
+      await apiService.registrarPlanificacion({
+        ...formData,
+        correos: listos.map((doc) => ({
+          tipo: doc.tipo,
+          destinatario: doc.destinatario,
           asunto: doc.asunto,
           contenido: doc.contenidoTexto,
-          productor: formData.operador,
           contenido_html: doc.contenidoHTML,
           imagen_base64: doc.imagen,
           modo_envio: enviarComoImagen ? 'imagen' : 'html',
-        });
-      }
-
-      // Una sola inspección en el calendario, aunque salgan dos documentos
-      await apiService.crearEvento({
-        operador: formData.operador,
-        numero_operador: formData.numero_operador,
-        fecha_inicio: formData.fecha_inicio,
-        fecha_fin: calcularFechaFin(formData.fecha_inicio, formData.dias_inspeccion),
-        dias_inspeccion: formData.dias_inspeccion,
-        auditor: formData.auditor,
-        norma: textoNorma(formData.normas),
-        alcance: formData.alcances.join(' + '),
-        tipo: textoTipo(formData.normas),
-        modalidad: formData.modalidad,
-        cultivo_producto: formData.cultivo_producto,
-        lugar: formData.lugar,
-        persona_contacto: formData.persona_contacto,
+        })),
       });
 
       for (const doc of listos) {

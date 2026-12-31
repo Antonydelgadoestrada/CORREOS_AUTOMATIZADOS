@@ -76,8 +76,14 @@ const HistorialCorreos = () => {
     }
   };
 
-  const handleVerDetalle = (correo) => {
-    setSelectedCorreo(correo);
+  // La lista no trae el contenido ni el afiche: se piden al abrir el correo
+  const handleVerDetalle = async (correo) => {
+    try {
+      setSelectedCorreo(await apiService.obtenerCorreo(correo.id));
+    } catch (error) {
+      setMessageType('error');
+      setMessage(`❌ No se pudo abrir el correo: ${error.message}`);
+    }
   };
 
   const handleCloseDetalle = () => {
