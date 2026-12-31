@@ -22,9 +22,10 @@ const guardarContacto = (nombre, { telefono, email }) => {
 const obtenerOpciones = async (req, res) => {
   try {
     const { data: rows, error } = await supabase
-      .from('opciones')
+      .from('v_opciones')
       .select('id, categoria, valor')
       .order('categoria', { ascending: true })
+      .order('orden', { ascending: true })
       .order('id', { ascending: true });
 
     if (error) throw error;
@@ -111,9 +112,19 @@ const eliminarOpcion = async (req, res) => {
 };
 
 // Teléfono y correo de los auditores
-const obtenerContactosAuditores = (req, res) => {
+const obtenerContactosAuditores = async (req, res) => {
   try {
-    res.json(leerContactos());
+    const { data, error } = await supabase
+      .from('auditores')
+      .select('nombre, telefono, email');
+    if (error) {
+      return res.json(leerContactos());
+    }
+    const contactos = {};
+    (data || []).forEach((a) => {
+      contactos[a.nombre] = { telefono: a.telefono || '', email: a.email || '' };
+    });
+    res.json(contactos);
   } catch (error) {
     console.error('Error obteniendo contactos:', error);
     res.status(500).json({ error: 'Error obteniendo los contactos de los auditores' });

@@ -10,7 +10,7 @@ const enviarCorreoController = async (req, res) => {
     }
 
     const { data, error } = await supabase
-      .from('correos_enviados')
+      .from('correos')
       .insert([{
         destinatario,
         asunto,
@@ -46,7 +46,7 @@ const enviarCorreoAutomaticamente = async (req, res) => {
     }
 
     const { data, error } = await supabase
-      .from('correos_enviados')
+      .from('correos')
       .insert([{
         destinatario,
         asunto,
@@ -99,8 +99,8 @@ const enviarCorreoAutomaticamente = async (req, res) => {
 const obtenerCorreosEnviados = async (req, res) => {
   try {
     const { data: correos, error } = await supabase
-      .from('correos_enviados')
-      .select('id, destinatario, asunto, contenido, contenido_html, productor, fecha_envio, imagen_base64, modo_envio')
+      .from('correos')
+      .select('*')
       .order('fecha_envio', { ascending: false });
 
     if (error) throw error;
@@ -116,8 +116,8 @@ const obtenerCorreo = async (req, res) => {
   try {
     const { id } = req.params;
     const { data: correo, error } = await supabase
-      .from('correos_enviados')
-      .select('id, destinatario, asunto, contenido, contenido_html, productor, fecha_envio, imagen_base64, modo_envio')
+      .from('correos')
+      .select('*')
       .eq('id', id)
       .maybeSingle();
 
@@ -134,8 +134,8 @@ const obtenerCorreo = async (req, res) => {
 const obtenerEventosInspecciones = async (req, res) => {
   try {
     const { data: eventos, error } = await supabase
-      .from('eventos_inspecciones')
-      .select('id, titulo, operador, numero_operador, fecha_inicio, fecha_fin, dias_inspeccion, auditor, norma, alcance, tipo, modalidad, cultivo_producto, lugar, persona_contacto, estado, descripcion, creado_en')
+      .from('v_inspecciones')
+      .select('*')
       .order('fecha_inicio', { ascending: false });
 
     if (error) throw error;
@@ -163,8 +163,8 @@ const obtenerInspeccionesPorMes = async (req, res) => {
     const finMes = `${String(siguienteAnio).padStart(4, '0')}-${String(siguienteMes).padStart(2, '0')}-01T00:00:00`;
 
     const { data: inspecciones, error } = await supabase
-      .from('eventos_inspecciones')
-      .select('id, titulo, operador, numero_operador, fecha_inicio, fecha_fin, dias_inspeccion, auditor, norma, alcance, tipo, modalidad, cultivo_producto, lugar, persona_contacto, estado, descripcion, creado_en')
+      .from('v_inspecciones')
+      .select('*')
       .gte('fecha_inicio', inicioMes)
       .lt('fecha_inicio', finMes)
       .order('fecha_inicio', { ascending: true });
@@ -196,10 +196,10 @@ const reprogramarInspeccion = async (req, res) => {
     }
 
     const { data: evento, error } = await supabase
-      .from('eventos_inspecciones')
+      .from('inspecciones')
       .update(updates)
       .eq('id', id)
-      .select('id, titulo, fecha_inicio, fecha_fin, dias_inspeccion, estado')
+      .select('id, fecha_inicio, fecha_fin, dias_inspeccion, estado')
       .maybeSingle();
 
     if (error) throw error;
