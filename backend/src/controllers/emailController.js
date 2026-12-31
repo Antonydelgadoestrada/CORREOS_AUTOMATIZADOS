@@ -1,4 +1,4 @@
-const supabase = require('../config/database');
+const supabase = require('../config/supabase');
 const { enviarCorreo } = require('../utils/nodemailer');
 
 const enviarCorreoController = async (req, res) => {

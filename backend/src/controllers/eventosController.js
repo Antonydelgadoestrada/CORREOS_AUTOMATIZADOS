@@ -1,4 +1,4 @@
-const supabase = require('../config/database');
+const supabase = require('../config/supabase');
 
 // Crear evento de inspección
 const crearEventoInspeccion = async (req, res) => {

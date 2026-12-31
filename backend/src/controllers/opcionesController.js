@@ -1,4 +1,4 @@
-const supabase = require('../config/database');
+const supabase = require('../config/supabase');
 const { leerContactos, guardarContacto } = require('../config/contactosAuditores');
 
 // Obtener todas las opciones
