@@ -96,12 +96,36 @@ const eliminarOpcion = async (req, res) => {
       return res.status(400).json({ error: 'Categoría y opción son requeridas' });
     }
 
-    const { error } = await supabase
-      .from('opciones')
-      .delete()
-      .eq('categoria', categoria)
-      .eq('valor', opcion);
+    let tabla = null;
+    let usarActivo = false;
 
+    if (categoria === 'Auditor') {
+      tabla = 'auditores';
+      usarActivo = true;
+    } else if (categoria === 'Modalidad') {
+      tabla = 'modalidades';
+      usarActivo = true;
+    } else if (categoria === 'Alcance' || categoria === 'Alcance general') {
+      tabla = 'alcances_generales';
+      usarActivo = true;
+    } else if (categoria === 'Norma base') {
+      tabla = 'normas';
+      usarActivo = true;
+    } else if (categoria.startsWith('Tipo de visita')) {
+      tabla = 'tipos_visita';
+    } else if (categoria.startsWith('Alcance ')) {
+      tabla = 'alcances';
+    }
+
+    if (!tabla) {
+      return res.status(400).json({ error: `Categoría no soportada: ${categoria}` });
+    }
+
+    const query = usarActivo
+      ? supabase.from(tabla).update({ activo: false }).eq('nombre', opcion)
+      : supabase.from(tabla).delete().eq('nombre', opcion);
+
+    const { error } = await query;
     if (error) throw error;
 
     res.json({ success: true, message: `Opción "${opcion}" eliminada` });
