@@ -655,6 +655,10 @@ const EmailForm = () => {
                 onChange={handleChange}
                 margin="normal"
                 InputLabelProps={{ shrink: true }}
+                inputProps={{
+                  onClick: (e) => e.target.showPicker && e.target.showPicker(),
+                  style: { cursor: 'pointer' },
+                }}
                 required
               />
 
