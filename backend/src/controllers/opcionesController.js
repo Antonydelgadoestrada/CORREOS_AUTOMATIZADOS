@@ -1,5 +1,22 @@
+const fs = require('fs');
+const path = require('path');
 const supabase = require('../config/supabase');
-const { leerContactos, guardarContacto } = require('../config/contactosAuditores');
+
+const contactosArchivo = process.env.CONTACTOS_PATH
+  || path.join(__dirname, '../../data/contactos_auditores.json');
+
+const leerContactos = () => {
+  if (!fs.existsSync(contactosArchivo)) return {};
+  return JSON.parse(fs.readFileSync(contactosArchivo, 'utf8'));
+};
+
+const guardarContacto = (nombre, { telefono, email }) => {
+  const contactos = leerContactos();
+  contactos[nombre] = { telefono: telefono || '', email: email || '' };
+  fs.mkdirSync(path.dirname(contactosArchivo), { recursive: true });
+  fs.writeFileSync(contactosArchivo, JSON.stringify(contactos, null, 2), 'utf8');
+  return contactos;
+};
 
 // Obtener todas las opciones
 const obtenerOpciones = async (req, res) => {
