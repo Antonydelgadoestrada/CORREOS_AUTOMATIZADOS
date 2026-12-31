@@ -1,7 +1,7 @@
-const db = require('../config/database');
+const supabase = require('../config/database');
 const { enviarCorreo } = require('../utils/nodemailer');
 
-const enviarCorreoController = (req, res) => {
+const enviarCorreoController = async (req, res) => {
   const { destinatario, asunto, contenido, productor, contenido_html, imagen_base64, modo_envio } = req.body;
 
   try {
@@ -9,19 +9,25 @@ const enviarCorreoController = (req, res) => {
       return res.status(400).json({ error: 'Falta información requerida' });
     }
 
-    const stmt = db.prepare(`
-      INSERT INTO correos_enviados (destinatario, asunto, productor, contenido, contenido_html, imagen_base64, modo_envio, fecha_envio)
-      VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-    `);
+    const { data, error } = await supabase
+      .from('correos_enviados')
+      .insert([{
+        destinatario,
+        asunto,
+        productor,
+        contenido,
+        contenido_html: contenido_html || null,
+        imagen_base64: imagen_base64 || null,
+        modo_envio: modo_envio || 'html',
+      }])
+      .select('id')
+      .single();
 
-    const result = stmt.run(
-      destinatario, asunto, productor, contenido,
-      contenido_html || null, imagen_base64 || null, modo_envio || 'html'
-    );
+    if (error) throw error;
 
     res.status(201).json({
       mensaje: 'Correo registrado exitosamente',
-      id: result.lastInsertRowid,
+      id: data.id,
       destinatario,
       productor,
     });
@@ -39,28 +45,34 @@ const enviarCorreoAutomaticamente = async (req, res) => {
       return res.status(400).json({ error: 'Falta información requerida' });
     }
 
-    const stmt = db.prepare(`
-      INSERT INTO correos_enviados (destinatario, asunto, productor, contenido, contenido_html, imagen_base64, modo_envio, fecha_envio)
-      VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-    `);
+    const { data, error } = await supabase
+      .from('correos_enviados')
+      .insert([{
+        destinatario,
+        asunto,
+        productor,
+        contenido,
+        contenido_html: contenido_html || null,
+        imagen_base64: imagen_base64 || null,
+        modo_envio: modo_envio || 'html',
+      }])
+      .select('id')
+      .single();
 
-    const result = stmt.run(
-      destinatario, asunto, productor, contenido,
-      contenido_html || null, imagen_base64 || null, modo_envio || 'html'
-    );
+    if (error) throw error;
 
     try {
-      // Si hay imagen y el modo es 'imagen', enviar la imagen; si no, enviar HTML
       const usarImagen = modo_envio === 'imagen' && imagen_base64;
       await enviarCorreo(
-        destinatario, asunto,
+        destinatario,
+        asunto,
         contenido_html || contenido,
         usarImagen ? imagen_base64 : null
       );
 
       res.status(201).json({
         mensaje: '✅ Correo enviado exitosamente',
-        id: result.lastInsertRowid,
+        id: data.id,
         destinatario,
         productor,
         enviado: true,
@@ -70,7 +82,7 @@ const enviarCorreoAutomaticamente = async (req, res) => {
       console.error('Error enviando con SendGrid:', sendError);
       res.status(207).json({
         mensaje: '⚠️ Correo guardado pero no se pudo enviar por email',
-        id: result.lastInsertRowid,
+        id: data.id,
         destinatario,
         productor,
         enviado: false,
@@ -84,16 +96,14 @@ const enviarCorreoAutomaticamente = async (req, res) => {
 };
 
 // Obtener todos los correos enviados
-const obtenerCorreosEnviados = (req, res) => {
+const obtenerCorreosEnviados = async (req, res) => {
   try {
-    const stmt = db.prepare(`
-      SELECT id, destinatario, asunto, contenido, contenido_html, productor, fecha_envio, imagen_base64, modo_envio
-      FROM correos_enviados
-      ORDER BY fecha_envio DESC
-    `);
-    
-    const correos = stmt.all();
+    const { data: correos, error } = await supabase
+      .from('correos_enviados')
+      .select('id, destinatario, asunto, contenido, contenido_html, productor, fecha_envio, imagen_base64, modo_envio')
+      .order('fecha_envio', { ascending: false });
 
+    if (error) throw error;
     res.json(correos);
   } catch (error) {
     console.error('Error:', error);
@@ -102,34 +112,14 @@ const obtenerCorreosEnviados = (req, res) => {
 };
 
 // Obtener eventos de inspecciones para el calendario
-const obtenerEventosInspecciones = (req, res) => {
+const obtenerEventosInspecciones = async (req, res) => {
   try {
-    const stmt = db.prepare(`
-      SELECT 
-        id, 
-        titulo,
-        operador,
-        numero_operador,
-        fecha_inicio, 
-        fecha_fin,
-        dias_inspeccion,
-        auditor,
-        norma,
-        alcance,
-        tipo,
-        modalidad,
-        cultivo_producto,
-        lugar,
-        persona_contacto,
-        estado,
-        descripcion,
-        creado_en
-      FROM eventos_inspecciones
-      ORDER BY fecha_inicio DESC
-    `);
-    
-    const eventos = stmt.all();
+    const { data: eventos, error } = await supabase
+      .from('eventos_inspecciones')
+      .select('id, titulo, operador, numero_operador, fecha_inicio, fecha_fin, dias_inspeccion, auditor, norma, alcance, tipo, modalidad, cultivo_producto, lugar, persona_contacto, estado, descripcion, creado_en')
+      .order('fecha_inicio', { ascending: false });
 
+    if (error) throw error;
     res.json(eventos);
   } catch (error) {
     console.error('Error:', error);
@@ -138,45 +128,29 @@ const obtenerEventosInspecciones = (req, res) => {
 };
 
 // Obtener inspecciones de un mes específico (para reporte)
-const obtenerInspeccionesPorMes = (req, res) => {
+const obtenerInspeccionesPorMes = async (req, res) => {
   try {
     const { anio, mes } = req.query;
-    
+
     if (!anio || !mes) {
       return res.status(400).json({ error: 'Año y mes requeridos' });
     }
 
-    const stmt = db.prepare(`
-      SELECT 
-        id, 
-        titulo,
-        operador,
-        numero_operador,
-        fecha_inicio, 
-        fecha_fin,
-        dias_inspeccion,
-        auditor,
-        norma,
-        alcance,
-        tipo,
-        modalidad,
-        cultivo_producto,
-        lugar,
-        persona_contacto,
-        estado,
-        descripcion,
-        creado_en
-      FROM eventos_inspecciones
-      WHERE strftime('%Y', fecha_inicio) = ?
-      AND strftime('%m', fecha_inicio) = ?
-      ORDER BY fecha_inicio ASC
-    `);
-    
-    const inspecciones = stmt.all(
-      String(anio).padStart(4, '0'),
-      String(mes).padStart(2, '0')
-    );
+    const anioNum = parseInt(anio, 10);
+    const mesNum = parseInt(mes, 10);
+    const inicioMes = `${String(anioNum).padStart(4, '0')}-${String(mesNum).padStart(2, '0')}-01T00:00:00`;
+    const siguienteMes = mesNum === 12 ? 1 : mesNum + 1;
+    const siguienteAnio = mesNum === 12 ? anioNum + 1 : anioNum;
+    const finMes = `${String(siguienteAnio).padStart(4, '0')}-${String(siguienteMes).padStart(2, '0')}-01T00:00:00`;
 
+    const { data: inspecciones, error } = await supabase
+      .from('eventos_inspecciones')
+      .select('id, titulo, operador, numero_operador, fecha_inicio, fecha_fin, dias_inspeccion, auditor, norma, alcance, tipo, modalidad, cultivo_producto, lugar, persona_contacto, estado, descripcion, creado_en')
+      .gte('fecha_inicio', inicioMes)
+      .lt('fecha_inicio', finMes)
+      .order('fecha_inicio', { ascending: true });
+
+    if (error) throw error;
     res.json(inspecciones);
   } catch (error) {
     console.error('Error:', error);
@@ -185,7 +159,7 @@ const obtenerInspeccionesPorMes = (req, res) => {
 };
 
 // Reprogramar una inspección
-const reprogramarInspeccion = (req, res) => {
+const reprogramarInspeccion = async (req, res) => {
   try {
     const { id, fecha_inicio, fecha_fin, dias_inspeccion } = req.body;
 
@@ -193,29 +167,26 @@ const reprogramarInspeccion = (req, res) => {
       return res.status(400).json({ error: 'ID, fecha_inicio y fecha_fin son requeridos' });
     }
 
-    const stmt = db.prepare(`
-      UPDATE eventos_inspecciones
-      SET 
-        fecha_inicio = ?,
-        fecha_fin = ?,
-        dias_inspeccion = COALESCE(?, dias_inspeccion),
-        estado = 'reprogramada'
-      WHERE id = ?
-    `);
-    
-    const result = stmt.run(fecha_inicio, fecha_fin, dias_inspeccion || null, id);
-
-    if (result.changes === 0) {
-      return res.status(404).json({ error: 'Inspección no encontrada' });
+    const updates = {
+      fecha_inicio,
+      fecha_fin,
+      estado: 'reprogramada',
+    };
+    if (dias_inspeccion !== undefined && dias_inspeccion !== null) {
+      updates.dias_inspeccion = dias_inspeccion;
     }
 
-    // Recuperar el evento actualizado
-    const getStmt = db.prepare(`
-      SELECT id, titulo, fecha_inicio, fecha_fin, dias_inspeccion, estado
-      FROM eventos_inspecciones
-      WHERE id = ?
-    `);
-    const evento = getStmt.get(id);
+    const { data: evento, error } = await supabase
+      .from('eventos_inspecciones')
+      .update(updates)
+      .eq('id', id)
+      .select('id, titulo, fecha_inicio, fecha_fin, dias_inspeccion, estado')
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!evento) {
+      return res.status(404).json({ error: 'Inspección no encontrada' });
+    }
 
     res.json({
       mensaje: 'Inspección reprogramada exitosamente',
@@ -228,22 +199,17 @@ const reprogramarInspeccion = (req, res) => {
 };
 
 // Obtener firma empresa
-const obtenerFirma = (req, res) => {
+const obtenerFirma = async (req, res) => {
   console.log('✅ obtenerFirma endpoint called');
   try {
-    const stmt = db.prepare(`
-      SELECT id, nombre, cargo, contenido_html, imagen_base64, nombre_imagen, empresa_nombre, telefono, email, web, actualizado_en
-      FROM firma_empresa
-      LIMIT 1
-    `);
-    
-    const firma = stmt.get();
+    const { data: firma, error } = await supabase
+      .from('firma_empresa')
+      .select('id, nombre, cargo, contenido_html, imagen_base64, nombre_imagen, empresa_nombre, telefono, email, web, actualizado_en')
+      .limit(1)
+      .maybeSingle();
 
-    if (!firma) {
-      return res.json(null);
-    }
-
-    res.json(firma);
+    if (error) throw error;
+    res.json(firma || null);
   } catch (error) {
     console.error('Error:', error);
     res.status(500).json({ error: 'Error obteniendo firma' });
@@ -251,39 +217,55 @@ const obtenerFirma = (req, res) => {
 };
 
 // Actualizar/crear firma empresa
-const actualizarFirma = (req, res) => {
+const actualizarFirma = async (req, res) => {
   try {
     const { nombre, cargo, contenido_html, imagen_base64, nombre_imagen, empresa_nombre, telefono, email, web } = req.body;
 
-    // Verificar si ya existe firma
-    const existente = db.prepare('SELECT id FROM firma_empresa LIMIT 1').get();
+    const { data: existente, error: errCheck } = await supabase
+      .from('firma_empresa')
+      .select('id')
+      .limit(1)
+      .maybeSingle();
+
+    if (errCheck) throw errCheck;
+
+    const payload = {
+      nombre,
+      cargo,
+      contenido_html,
+      imagen_base64,
+      nombre_imagen,
+      empresa_nombre,
+      telefono,
+      email,
+      web,
+      actualizado_en: new Date().toISOString(),
+    };
 
     if (existente) {
-      // Actualizar
-      const stmt = db.prepare(`
-        UPDATE firma_empresa
-        SET nombre = ?, cargo = ?, contenido_html = ?, imagen_base64 = ?, nombre_imagen = ?, empresa_nombre = ?, telefono = ?, email = ?, web = ?, actualizado_en = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `);
-      
-      stmt.run(nombre, cargo, contenido_html, imagen_base64, nombre_imagen, empresa_nombre, telefono, email, web, existente.id);
-      
+      const { error } = await supabase
+        .from('firma_empresa')
+        .update(payload)
+        .eq('id', existente.id);
+
+      if (error) throw error;
+
       return res.json({
         mensaje: 'Firma actualizada exitosamente',
         id: existente.id
       });
     } else {
-      // Crear nueva
-      const stmt = db.prepare(`
-        INSERT INTO firma_empresa (nombre, cargo, contenido_html, imagen_base64, nombre_imagen, empresa_nombre, telefono, email, web)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-      
-      const result = stmt.run(nombre, cargo, contenido_html, imagen_base64, nombre_imagen, empresa_nombre, telefono, email, web);
-      
+      const { data: creada, error } = await supabase
+        .from('firma_empresa')
+        .insert([payload])
+        .select('id')
+        .single();
+
+      if (error) throw error;
+
       res.status(201).json({
         mensaje: 'Firma creada exitosamente',
-        id: result.lastInsertRowid
+        id: creada.id
       });
     }
   } catch (error) {
@@ -292,4 +274,13 @@ const actualizarFirma = (req, res) => {
   }
 };
 
-module.exports = { enviarCorreoController, enviarCorreoAutomaticamente, obtenerCorreosEnviados, obtenerEventosInspecciones, obtenerInspeccionesPorMes, reprogramarInspeccion, obtenerFirma, actualizarFirma };
+module.exports = {
+  enviarCorreoController,
+  enviarCorreoAutomaticamente,
+  obtenerCorreosEnviados,
+  obtenerEventosInspecciones,
+  obtenerInspeccionesPorMes,
+  reprogramarInspeccion,
+  obtenerFirma,
+  actualizarFirma
+};

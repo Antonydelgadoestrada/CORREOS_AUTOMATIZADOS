@@ -1,12 +1,12 @@
-const db = require('../config/database');
+const supabase = require('../config/database');
 
 // Crear evento de inspección
-const crearEventoInspeccion = (req, res) => {
-  const { 
+const crearEventoInspeccion = async (req, res) => {
+  const {
     titulo,
     operador,
     numero_operador,
-    fecha_inicio, 
+    fecha_inicio,
     fecha_fin,
     dias_inspeccion,
     auditor,
@@ -22,44 +22,36 @@ const crearEventoInspeccion = (req, res) => {
   } = req.body;
 
   try {
-    // Validar datos requeridos
     if (!fecha_inicio || !fecha_fin) {
       return res.status(400).json({ error: 'Falta fecha_inicio y fecha_fin' });
     }
 
-    // Crear título si no viene
     const eventoTitulo = titulo || `Auditoría - ${operador || 'Sin especificar'}`;
 
-    const stmt = db.prepare(`
-      INSERT INTO eventos_inspecciones 
-      (titulo, operador, numero_operador, fecha_inicio, fecha_fin, dias_inspeccion, auditor, norma, alcance, tipo, modalidad, cultivo_producto, lugar, persona_contacto, estado, descripcion, creado_en)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-    `);
-    
-    const result = stmt.run(
-      eventoTitulo,
-      operador || '',
-      numero_operador || '',
-      fecha_inicio,
-      fecha_fin,
-      dias_inspeccion || 1,
-      auditor || '',
-      norma || '',
-      alcance || '',
-      tipo || '',
-      modalidad || '',
-      cultivo_producto || '',
-      lugar || '',
-      persona_contacto || '',
-      estado || 'Programada',
-      descripcion || ''
-    );
+    const { data: evento, error } = await supabase
+      .from('eventos_inspecciones')
+      .insert([{
+        titulo: eventoTitulo,
+        operador: operador || '',
+        numero_operador: numero_operador || '',
+        fecha_inicio,
+        fecha_fin,
+        dias_inspeccion: dias_inspeccion || 1,
+        auditor: auditor || '',
+        norma: norma || '',
+        alcance: alcance || '',
+        tipo: tipo || '',
+        modalidad: modalidad || '',
+        cultivo_producto: cultivo_producto || '',
+        lugar: lugar || '',
+        persona_contacto: persona_contacto || '',
+        estado: estado || 'Programada',
+        descripcion: descripcion || ''
+      }])
+      .select('*')
+      .single();
 
-    // Obtener el evento creado
-    const getStmt = db.prepare(`
-      SELECT * FROM eventos_inspecciones WHERE id = ?
-    `);
-    const evento = getStmt.get(result.lastInsertRowid);
+    if (error) throw error;
 
     res.status(201).json({
       mensaje: 'Evento de inspección creado exitosamente',

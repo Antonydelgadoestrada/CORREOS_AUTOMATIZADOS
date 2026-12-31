@@ -1,27 +1,35 @@
-const db = require('../config/database');
+const supabase = require('../config/database');
 
 // Obtener todos los correos
-const obtenerCorreos = () => {
-  const stmt = db.prepare('SELECT * FROM correos_enviados ORDER BY fecha_envio DESC');
-  return stmt.all();
+const obtenerCorreos = async () => {
+  const { data, error } = await supabase
+    .from('correos_enviados')
+    .select('*')
+    .order('fecha_envio', { ascending: false });
+  if (error) throw error;
+  return data;
 };
 
 // Obtener correos por productor
-const obtenerCorreosPorProductor = (productor) => {
-  const stmt = db.prepare(
-    'SELECT * FROM correos_enviados WHERE productor = ? ORDER BY fecha_envio DESC'
-  );
-  return stmt.all(productor);
+const obtenerCorreosPorProductor = async (productor) => {
+  const { data, error } = await supabase
+    .from('correos_enviados')
+    .select('*')
+    .eq('productor', productor)
+    .order('fecha_envio', { ascending: false });
+  if (error) throw error;
+  return data;
 };
 
 // Guardar evento en calendario
-const guardarEventoCalendario = (productor, tipo_inspeccion, fecha_inicio, fecha_fin) => {
-  const stmt = db.prepare(`
-    INSERT INTO eventos_inspecciones (titulo, fecha_inicio, fecha_fin, descripcion)
-    VALUES (?, ?, ?, ?)
-  `);
-  const result = stmt.run(productor, fecha_inicio, fecha_fin, tipo_inspeccion);
-  return { id: result.lastInsertRowid };
+const guardarEventoCalendario = async (productor, tipo_inspeccion, fecha_inicio, fecha_fin) => {
+  const { data, error } = await supabase
+    .from('eventos_inspecciones')
+    .insert([{ titulo: productor, fecha_inicio, fecha_fin, descripcion: tipo_inspeccion }])
+    .select('id')
+    .single();
+  if (error) throw error;
+  return { id: data.id };
 };
 
 module.exports = {

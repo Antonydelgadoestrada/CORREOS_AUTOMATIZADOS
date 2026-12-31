@@ -1,20 +1,17 @@
-const db = require('../config/database');
-const { ALCANCES_NORMA_NUEVA } = require('../config/opcionesPlantilla');
+const supabase = require('../config/database');
 const { leerContactos, guardarContacto } = require('../config/contactosAuditores');
 
 // Obtener todas las opciones
-const obtenerOpciones = (req, res) => {
+const obtenerOpciones = async (req, res) => {
   try {
-    const stmt = db.prepare(`
-      SELECT categoria, valor FROM opciones
-      ORDER BY categoria,
-        -- Los desplegables por norma conservan el orden del Word
-        CASE WHEN categoria = 'Norma base' OR categoria LIKE 'Alcance %' OR categoria LIKE 'Tipo de visita%'
-          THEN id END,
-        valor
-    `);
-    const rows = stmt.all();
-    
+    const { data: rows, error } = await supabase
+      .from('opciones')
+      .select('id, categoria, valor')
+      .order('categoria', { ascending: true })
+      .order('id', { ascending: true });
+
+    if (error) throw error;
+
     const opciones = {};
     rows.forEach(row => {
       if (!opciones[row.categoria]) {
@@ -31,11 +28,10 @@ const obtenerOpciones = (req, res) => {
 };
 
 // Agregar nueva opción
-const agregarOpcion = (req, res) => {
+const agregarOpcion = async (req, res) => {
   try {
     const { categoria, opcion } = req.body;
 
-    // Validar que categoria y opcion no estén vacíos
     if (!categoria || !categoria.trim()) {
       return res.status(400).json({ error: 'La categoría es requerida' });
     }
@@ -44,35 +40,27 @@ const agregarOpcion = (req, res) => {
       return res.status(400).json({ error: 'La opción no puede estar vacía' });
     }
 
-    // Trimear valores
     const categoriaLimpia = categoria.trim();
     const opcionLimpia = opcion.trim();
 
-    // Verificar si ya existe
-    const existente = db.prepare(
-      'SELECT * FROM opciones WHERE LOWER(categoria) = LOWER(?) AND LOWER(valor) = LOWER(?)'
-    ).get(categoriaLimpia, opcionLimpia);
+    const { data: existente, error: errCheck } = await supabase
+      .from('opciones')
+      .select('id')
+      .ilike('categoria', categoriaLimpia)
+      .ilike('valor', opcionLimpia)
+      .limit(1);
 
-    if (existente) {
+    if (errCheck) throw errCheck;
+
+    if (existente && existente.length > 0) {
       return res.status(400).json({ error: 'La opción ya existe' });
     }
 
-    // Insertar nueva opción
-    const stmt = db.prepare(
-      'INSERT INTO opciones (categoria, valor, creado_en) VALUES (?, ?, CURRENT_TIMESTAMP)'
-    );
-    db.transaction(() => {
-      stmt.run(categoriaLimpia, opcionLimpia);
+    const { error: errInsert } = await supabase
+      .from('opciones')
+      .insert([{ categoria: categoriaLimpia, valor: opcionLimpia }]);
 
-      // Una norma nueva empieza con sus alcances, que luego se editan en Opciones
-      if (categoriaLimpia === 'Norma base') {
-        const categoriaAlcance = `Alcance ${opcionLimpia}`;
-        const tieneAlcances = db.prepare('SELECT 1 FROM opciones WHERE categoria = ?').get(categoriaAlcance);
-        if (!tieneAlcances) {
-          ALCANCES_NORMA_NUEVA.forEach((alcance) => stmt.run(categoriaAlcance, alcance));
-        }
-      }
-    })();
+    if (errInsert) throw errInsert;
 
     res.json({ success: true, message: `Opción "${opcionLimpia}" agregada a ${categoriaLimpia}` });
   } catch (error) {
@@ -82,7 +70,7 @@ const agregarOpcion = (req, res) => {
 };
 
 // Eliminar opción
-const eliminarOpcion = (req, res) => {
+const eliminarOpcion = async (req, res) => {
   try {
     const { categoria, opcion } = req.body;
 
@@ -90,10 +78,13 @@ const eliminarOpcion = (req, res) => {
       return res.status(400).json({ error: 'Categoría y opción son requeridas' });
     }
 
-    const stmt = db.prepare(
-      'DELETE FROM opciones WHERE categoria = ? AND valor = ?'
-    );
-    stmt.run(categoria, opcion);
+    const { error } = await supabase
+      .from('opciones')
+      .delete()
+      .eq('categoria', categoria)
+      .eq('valor', opcion);
+
+    if (error) throw error;
 
     res.json({ success: true, message: `Opción "${opcion}" eliminada` });
   } catch (error) {
