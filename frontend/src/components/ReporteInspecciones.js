@@ -616,9 +616,37 @@ const ReporteInspecciones = () => {
                 })()}
               </>
             ) : (
-              <Alert severity="info">
-                No hay correos registrados para esta inspección todavía.
-              </Alert>
+              <Box>
+                <Alert severity="info" sx={{ mb: 2 }}>
+                  No hay correos registrados para esta inspección todavía.
+                </Alert>
+                <Grid container spacing={1.5}>
+                  {[
+                    ['Operador', inspSeleccionada.operador],
+                    ['Número de Operador', inspSeleccionada.numero_operador],
+                    ['Auditor', inspSeleccionada.auditor],
+                    ['Modalidad', inspSeleccionada.modalidad],
+                    ['Norma', inspSeleccionada.norma],
+                    ['Alcance', inspSeleccionada.alcance],
+                    ['Tipo', inspSeleccionada.tipo],
+                    ['Cultivo / Producto', inspSeleccionada.cultivo_producto],
+                    ['Lugar', inspSeleccionada.lugar],
+                    ['Persona de Contacto', inspSeleccionada.persona_contacto],
+                    ['Análisis', inspSeleccionada.analisis],
+                    ['Viáticos', inspSeleccionada.viaticos],
+                    ['Indicaciones', inspSeleccionada.indicaciones],
+                  ].map(([label, val]) => (
+                    <Grid item xs={12} sm={6} key={label}>
+                      <Typography variant="caption" color="textSecondary" display="block">
+                        {label}
+                      </Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                        {stripTags(val) || 'N/A'}
+                      </Typography>
+                    </Grid>
+                  ))}
+                </Grid>
+              </Box>
             )}
           </Box>
         )}
