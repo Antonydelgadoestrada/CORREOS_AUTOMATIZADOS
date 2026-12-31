@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const supabase = require('../config/supabase');
+const { supabase } = require('../config/supabase');
 
 const contactosArchivo = process.env.CONTACTOS_PATH
   || path.join(__dirname, '../../data/contactos_auditores.json');
