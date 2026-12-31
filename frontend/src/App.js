@@ -149,9 +149,6 @@ function App() {
           </TabPanel>
           <TabPanel value={currentTab} index={2}>
             <ReporteInspecciones />
-            <Box sx={{ mt: 4 }}>
-              <HistorialCorreos />
-            </Box>
           </TabPanel>
           <TabPanel value={currentTab} index={3}>
             <AdminOpciones />

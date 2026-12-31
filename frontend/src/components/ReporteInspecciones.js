@@ -18,7 +18,14 @@ import {
   TableRow,
   Paper,
   TextField,
+  IconButton,
+  Drawer,
+  Tabs,
+  Tab,
+  Divider,
 } from '@mui/material';
+import VisibilityIcon from '@mui/icons-material/Visibility';
+import CloseIcon from '@mui/icons-material/Close';
 import { apiService } from '../utils/apiService';
 
 // Util: descargar contenido como archivo
@@ -46,8 +53,13 @@ const stripTags = (input) => {
 
 const ReporteInspecciones = () => {
   const [inspecciones, setInspecciones] = useState([]);
+  const [correos, setCorreos] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [inspSeleccionada, setInspSeleccionada] = useState(null);
+  const [correosAsociados, setCorreosAsociados] = useState([]);
+  const [tabCorreo, setTabCorreo] = useState(0);
   const [anio, setAnio] = useState(new Date().getFullYear());
   const [mes, setMes] = useState(new Date().getMonth() + 1);
 
@@ -60,14 +72,30 @@ const ReporteInspecciones = () => {
     try {
       setLoading(true);
       setError(null);
-      const data = await apiService.obtenerInspeccionesPorMes(anioParam, mesParam);
+      const [data, correosData] = await Promise.all([
+        apiService.obtenerInspeccionesPorMes(anioParam, mesParam),
+        apiService.obtenerCorreos().catch(() => []),
+      ]);
       setInspecciones(data);
+      setCorreos(Array.isArray(correosData) ? correosData : []);
     } catch (err) {
       console.error('Error:', err);
       setError('Error al cargar el reporte');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleVerDetalles = (insp) => {
+    const asociados = correos.filter(
+      (c) =>
+        (c.inspeccion_id && String(c.inspeccion_id) === String(insp.id)) ||
+        (c.productor && insp.operador && c.productor.toLowerCase() === insp.operador.toLowerCase())
+    );
+    setInspSeleccionada(insp);
+    setCorreosAsociados(asociados);
+    setTabCorreo(0);
+    setDrawerOpen(true);
   };
 
   const handleCambiarMes = () => {
@@ -434,6 +462,7 @@ const ReporteInspecciones = () => {
                     <TableCell sx={{ fontWeight: 'bold' }}>Norma</TableCell>
                     <TableCell sx={{ fontWeight: 'bold' }}>Alcance</TableCell>
                     <TableCell sx={{ fontWeight: 'bold' }}>Lugar</TableCell>
+                    <TableCell sx={{ fontWeight: 'bold' }} align="center">Ver</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -456,6 +485,16 @@ const ReporteInspecciones = () => {
                         <TableCell>{stripTags(insp.norma)}</TableCell>
                         <TableCell>{stripTags(insp.alcance)}</TableCell>
                         <TableCell>{stripTags(insp.lugar)}</TableCell>
+                        <TableCell align="center">
+                          <IconButton
+                            size="small"
+                            color="primary"
+                            onClick={() => handleVerDetalles(insp)}
+                            title="Ver correos y detalles"
+                          >
+                            <VisibilityIcon fontSize="small" />
+                          </IconButton>
+                        </TableCell>
                       </TableRow>
                     );
                   })}
@@ -489,6 +528,101 @@ const ReporteInspecciones = () => {
           )}
         </CardContent>
       </Card>
+
+      {/* Drawer lateral derecho con correos (Interna / Externa / OT) y detalles */}
+      <Drawer
+        anchor="right"
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        PaperProps={{ sx: { width: { xs: '100%', sm: 620 }, p: 3 } }}
+      >
+        {inspSeleccionada && (
+          <Box>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+              <Typography variant="h6">
+                📋 {stripTags(inspSeleccionada.operador)} — Detalles y Correos
+              </Typography>
+              <IconButton onClick={() => setDrawerOpen(false)} size="small">
+                <CloseIcon />
+              </IconButton>
+            </Box>
+            <Typography variant="caption" color="textSecondary" display="block" sx={{ mb: 2 }}>
+              Del {formatearFecha(inspSeleccionada.fecha_inicio)} al {formatearFecha(inspSeleccionada.fecha_fin)} · Auditor: {stripTags(inspSeleccionada.auditor) || 'N/A'}
+            </Typography>
+            <Divider sx={{ mb: 2 }} />
+
+            {correosAsociados.length > 0 ? (
+              <>
+                <Tabs
+                  value={tabCorreo}
+                  onChange={(_, v) => setTabCorreo(v)}
+                  variant="scrollable"
+                  scrollButtons="auto"
+                  sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}
+                >
+                  {correosAsociados.map((c, idx) => (
+                    <Tab
+                      key={c.id || idx}
+                      label={
+                        c.asunto?.toLowerCase().includes('externa')
+                          ? 'Planificación Externa'
+                          : c.asunto?.toLowerCase().includes('orden')
+                          ? 'Orden de Trabajo'
+                          : c.asunto?.toLowerCase().includes('interna')
+                          ? 'Planificación Interna'
+                          : `Correo ${idx + 1}`
+                      }
+                    />
+                  ))}
+                </Tabs>
+
+                {(() => {
+                  const correoActual = correosAsociados[tabCorreo] || correosAsociados[0];
+                  return (
+                    <Box>
+                      <Typography variant="body2" sx={{ mb: 0.5 }}>
+                        <strong>Para:</strong> {correoActual.destinatario}
+                      </Typography>
+                      <Typography variant="body2" sx={{ mb: 2 }}>
+                        <strong>Asunto:</strong> {correoActual.asunto}
+                      </Typography>
+                      {correoActual.imagen_base64 ? (
+                        <Box sx={{ textAlign: 'center' }}>
+                          <img
+                            src={correoActual.imagen_base64}
+                            alt={correoActual.asunto}
+                            style={{ maxWidth: '100%', borderRadius: 8 }}
+                          />
+                        </Box>
+                      ) : correoActual.contenido_html ? (
+                        <Box
+                          sx={{
+                            backgroundColor: '#ffffff',
+                            color: '#1e293b',
+                            p: 2,
+                            borderRadius: 2,
+                            border: '1px solid #dcdfe6',
+                            overflowX: 'auto',
+                          }}
+                          dangerouslySetInnerHTML={{ __html: correoActual.contenido_html }}
+                        />
+                      ) : (
+                        <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
+                          {correoActual.contenido}
+                        </Typography>
+                      )}
+                    </Box>
+                  );
+                })()}
+              </>
+            ) : (
+              <Alert severity="info">
+                No hay correos registrados para esta inspección todavía.
+              </Alert>
+            )}
+          </Box>
+        )}
+      </Drawer>
     </Box>
   );
 };
