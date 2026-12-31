@@ -1,52 +1,91 @@
 const { supabase } = require('../config/supabase');
 
-// Crear evento de inspección
+// Crear evento de inspección / planificación
 const crearEventoInspeccion = async (req, res) => {
+  const src = req.body.inspeccion ? req.body.inspeccion : req.body;
   const {
-    titulo,
     operador,
     numero_operador,
     fecha_inicio,
-    fecha_fin,
     dias_inspeccion,
     auditor,
-    norma,
-    alcance,
-    tipo,
     modalidad,
     cultivo_producto,
     lugar,
     persona_contacto,
+    analisis,
+    viaticos,
+    indicaciones,
     estado,
-    descripcion
-  } = req.body;
+  } = src;
 
   try {
-    if (!fecha_inicio || !fecha_fin) {
-      return res.status(400).json({ error: 'Falta fecha_inicio y fecha_fin' });
+    if (!fecha_inicio) {
+      return res.status(400).json({ error: 'Falta fecha_inicio' });
     }
 
-    const eventoTitulo = titulo || `Auditoría - ${operador || 'Sin especificar'}`;
+    // 1. Buscar o crear operador
+    let operadorId = null;
+    const nombreOp = (operador || 'Sin especificar').trim();
+    const { data: opExistente } = await supabase
+      .from('operadores')
+      .select('id')
+      .ilike('nombre', nombreOp)
+      .limit(1)
+      .maybeSingle();
 
+    if (opExistente) {
+      operadorId = opExistente.id;
+    } else {
+      const { data: opNuevo, error: errOp } = await supabase
+        .from('operadores')
+        .insert([{ nombre: nombreOp, numero_operador: numero_operador || null }])
+        .select('id')
+        .single();
+      if (errOp) throw errOp;
+      operadorId = opNuevo.id;
+    }
+
+    // 2. Buscar auditor_id si viene auditor
+    let auditorId = null;
+    if (auditor && auditor.trim()) {
+      const { data: aud } = await supabase
+        .from('auditores')
+        .select('id')
+        .ilike('nombre', auditor.trim())
+        .limit(1)
+        .maybeSingle();
+      if (aud) auditorId = aud.id;
+    }
+
+    // 3. Buscar modalidad_id si viene modalidad
+    let modalidadId = null;
+    if (modalidad && modalidad.trim()) {
+      const { data: mod } = await supabase
+        .from('modalidades')
+        .select('id')
+        .ilike('nombre', modalidad.trim())
+        .limit(1)
+        .maybeSingle();
+      if (mod) modalidadId = mod.id;
+    }
+
+    // 4. Insertar en inspecciones
     const { data: evento, error } = await supabase
-      .from('eventos_inspecciones')
+      .from('inspecciones')
       .insert([{
-        titulo: eventoTitulo,
-        operador: operador || '',
-        numero_operador: numero_operador || '',
+        operador_id: operadorId,
+        auditor_id: auditorId,
+        modalidad_id: modalidadId,
         fecha_inicio,
-        fecha_fin,
-        dias_inspeccion: dias_inspeccion || 1,
-        auditor: auditor || '',
-        norma: norma || '',
-        alcance: alcance || '',
-        tipo: tipo || '',
-        modalidad: modalidad || '',
-        cultivo_producto: cultivo_producto || '',
-        lugar: lugar || '',
-        persona_contacto: persona_contacto || '',
-        estado: estado || 'Programada',
-        descripcion: descripcion || ''
+        dias_inspeccion: parseInt(dias_inspeccion, 10) || 1,
+        estado: (estado || 'programada').toLowerCase(),
+        cultivo_producto: cultivo_producto || null,
+        lugar: lugar || null,
+        persona_contacto: persona_contacto || null,
+        analisis: analisis || null,
+        viaticos: viaticos || null,
+        indicaciones: indicaciones || null,
       }])
       .select('*')
       .single();
@@ -54,7 +93,7 @@ const crearEventoInspeccion = async (req, res) => {
     if (error) throw error;
 
     res.status(201).json({
-      mensaje: 'Evento de inspección creado exitosamente',
+      mensaje: 'Planificación registrada exitosamente',
       evento,
     });
   } catch (error) {
