@@ -577,6 +577,20 @@ const ReporteInspecciones = () => {
                 return a.includes('orden');
               });
 
+              const normasFallback =
+                Array.isArray(inspSeleccionada.normas) && inspSeleccionada.normas.length > 0
+                  ? inspSeleccionada.normas
+                  : inspSeleccionada.norma
+                  ? [{
+                      norma: inspSeleccionada.norma,
+                      lineas: [{
+                        alcance: inspSeleccionada.alcance || '',
+                        tipo: inspSeleccionada.tipo || '',
+                        visitas: 1,
+                      }],
+                    }]
+                  : [];
+
               const docGenerado = generarDocumento(tipoActual, {
                 operador: inspSeleccionada.operador || '',
                 numero_operador: inspSeleccionada.numero_operador || '',
@@ -584,7 +598,7 @@ const ReporteInspecciones = () => {
                 dias_inspeccion: inspSeleccionada.dias_inspeccion || 1,
                 auditor: inspSeleccionada.auditor || '',
                 norma: inspSeleccionada.norma || '',
-                normas: Array.isArray(inspSeleccionada.normas) ? inspSeleccionada.normas : [],
+                normas: normasFallback,
                 alcance: inspSeleccionada.alcance || '',
                 alcances: Array.isArray(inspSeleccionada.alcances) ? inspSeleccionada.alcances : [],
                 tipo: inspSeleccionada.tipo || '',
