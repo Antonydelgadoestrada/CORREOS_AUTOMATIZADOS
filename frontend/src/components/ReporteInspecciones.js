@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Card,
   CardContent,
@@ -26,7 +26,10 @@ import {
 } from '@mui/material';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import CloseIcon from '@mui/icons-material/Close';
+import DownloadIcon from '@mui/icons-material/Download';
 import { apiService } from '../utils/apiService';
+import { generarDocumento, nombreArchivo } from '../utils/plantillas';
+import { descargarElementoComoImagen } from '../utils/htmlToImage';
 
 // Util: descargar contenido como archivo
 const descargarArchivo = (nombre, contenido, tipo) => {
@@ -60,6 +63,7 @@ const ReporteInspecciones = () => {
   const [inspSeleccionada, setInspSeleccionada] = useState(null);
   const [correosAsociados, setCorreosAsociados] = useState([]);
   const [tabCorreo, setTabCorreo] = useState(0);
+  const aficheRef = useRef(null);
   const [anio, setAnio] = useState(new Date().getFullYear());
   const [mes, setMes] = useState(new Date().getMonth() + 1);
 
@@ -551,103 +555,97 @@ const ReporteInspecciones = () => {
             </Typography>
             <Divider sx={{ mb: 2 }} />
 
-            {correosAsociados.length > 0 ? (
-              <>
-                <Tabs
-                  value={tabCorreo}
-                  onChange={(_, v) => setTabCorreo(v)}
-                  variant="scrollable"
-                  scrollButtons="auto"
-                  sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}
-                >
-                  {correosAsociados.map((c, idx) => (
-                    <Tab
-                      key={c.id || idx}
-                      label={
-                        c.asunto?.toLowerCase().includes('externa')
-                          ? 'Planificación Externa'
-                          : c.asunto?.toLowerCase().includes('orden')
-                          ? 'Orden de Trabajo'
-                          : c.asunto?.toLowerCase().includes('interna')
-                          ? 'Planificación Interna'
-                          : `Correo ${idx + 1}`
-                      }
-                    />
-                  ))}
-                </Tabs>
+            <Tabs
+              value={tabCorreo}
+              onChange={(_, v) => setTabCorreo(v)}
+              variant="scrollable"
+              scrollButtons="auto"
+              sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}
+            >
+              <Tab label="Planificación Interna" />
+              <Tab label="Planificación Externa" />
+              <Tab label="Orden de Trabajo" />
+            </Tabs>
 
-                {(() => {
-                  const correoActual = correosAsociados[tabCorreo] || correosAsociados[0];
-                  return (
-                    <Box>
-                      <Typography variant="body2" sx={{ mb: 0.5 }}>
-                        <strong>Para:</strong> {correoActual.destinatario}
-                      </Typography>
-                      <Typography variant="body2" sx={{ mb: 2 }}>
-                        <strong>Asunto:</strong> {correoActual.asunto}
-                      </Typography>
-                      {correoActual.imagen_base64 ? (
-                        <Box sx={{ textAlign: 'center' }}>
-                          <img
-                            src={correoActual.imagen_base64}
-                            alt={correoActual.asunto}
-                            style={{ maxWidth: '100%', borderRadius: 8 }}
-                          />
-                        </Box>
-                      ) : correoActual.contenido_html ? (
-                        <Box
-                          sx={{
-                            backgroundColor: '#ffffff',
-                            color: '#1e293b',
-                            p: 2,
-                            borderRadius: 2,
-                            border: '1px solid #dcdfe6',
-                            overflowX: 'auto',
-                          }}
-                          dangerouslySetInnerHTML={{ __html: correoActual.contenido_html }}
-                        />
-                      ) : (
-                        <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
-                          {correoActual.contenido}
-                        </Typography>
-                      )}
+            {(() => {
+              const tipos = ['interna', 'externa', 'orden_trabajo'];
+              const tipoActual = tipos[tabCorreo] || 'interna';
+              const correoGuardado = correosAsociados.find((c) => {
+                const a = (c.asunto || '').toLowerCase();
+                if (tipoActual === 'interna') return a.includes('interna');
+                if (tipoActual === 'externa') return a.includes('externa');
+                return a.includes('orden');
+              });
+
+              const docGenerado = generarDocumento(tipoActual, {
+                operador: inspSeleccionada.operador || '',
+                numero_operador: inspSeleccionada.numero_operador || '',
+                fecha_inicio: inspSeleccionada.fecha_inicio || '',
+                dias_inspeccion: inspSeleccionada.dias_inspeccion || 1,
+                auditor: inspSeleccionada.auditor || '',
+                norma: inspSeleccionada.norma || '',
+                alcance: inspSeleccionada.alcance || '',
+                tipo: inspSeleccionada.tipo || '',
+                modalidad: inspSeleccionada.modalidad || '',
+                cultivo_producto: inspSeleccionada.cultivo_producto || '',
+                lugar: inspSeleccionada.lugar || '',
+                persona_contacto: inspSeleccionada.persona_contacto || '',
+                analisis: inspSeleccionada.analisis || '',
+                viaticos: inspSeleccionada.viaticos || '',
+                indicaciones: inspSeleccionada.indicaciones || '',
+              });
+
+              const archivoNombre = `${nombreArchivo(tipoActual, inspSeleccionada.operador, inspSeleccionada.fecha_inicio)}.png`;
+
+              return (
+                <Box>
+                  <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1.5 }}>
+                    <Button
+                      variant="contained"
+                      size="small"
+                      startIcon={<DownloadIcon />}
+                      onClick={() => {
+                        if (correoGuardado?.imagen_base64) {
+                          const a = document.createElement('a');
+                          a.href = correoGuardado.imagen_base64;
+                          a.download = archivoNombre;
+                          a.click();
+                        } else if (aficheRef.current) {
+                          descargarElementoComoImagen(aficheRef.current, archivoNombre);
+                        }
+                      }}
+                    >
+                      Descargar Imagen (PNG)
+                    </Button>
+                  </Box>
+
+                  {correoGuardado?.imagen_base64 ? (
+                    <Box sx={{ textAlign: 'center' }}>
+                      <img
+                        src={correoGuardado.imagen_base64}
+                        alt={archivoNombre}
+                        style={{ maxWidth: '100%', borderRadius: 8 }}
+                      />
                     </Box>
-                  );
-                })()}
-              </>
-            ) : (
-              <Box>
-                <Alert severity="info" sx={{ mb: 2 }}>
-                  No hay correos registrados para esta inspección todavía.
-                </Alert>
-                <Grid container spacing={1.5}>
-                  {[
-                    ['Operador', inspSeleccionada.operador],
-                    ['Número de Operador', inspSeleccionada.numero_operador],
-                    ['Auditor', inspSeleccionada.auditor],
-                    ['Modalidad', inspSeleccionada.modalidad],
-                    ['Norma', inspSeleccionada.norma],
-                    ['Alcance', inspSeleccionada.alcance],
-                    ['Tipo', inspSeleccionada.tipo],
-                    ['Cultivo / Producto', inspSeleccionada.cultivo_producto],
-                    ['Lugar', inspSeleccionada.lugar],
-                    ['Persona de Contacto', inspSeleccionada.persona_contacto],
-                    ['Análisis', inspSeleccionada.analisis],
-                    ['Viáticos', inspSeleccionada.viaticos],
-                    ['Indicaciones', inspSeleccionada.indicaciones],
-                  ].map(([label, val]) => (
-                    <Grid item xs={12} sm={6} key={label}>
-                      <Typography variant="caption" color="textSecondary" display="block">
-                        {label}
-                      </Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                        {stripTags(val) || 'N/A'}
-                      </Typography>
-                    </Grid>
-                  ))}
-                </Grid>
-              </Box>
-            )}
+                  ) : (
+                    <Box
+                      ref={aficheRef}
+                      sx={{
+                        backgroundColor: '#ffffff',
+                        color: '#1e293b',
+                        p: 2,
+                        borderRadius: 2,
+                        border: '1px solid #dcdfe6',
+                        overflowX: 'auto',
+                      }}
+                      dangerouslySetInnerHTML={{
+                        __html: correoGuardado?.contenido_html || docGenerado.html,
+                      }}
+                    />
+                  )}
+                </Box>
+              );
+            })()}
           </Box>
         )}
       </Drawer>
