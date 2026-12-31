@@ -29,16 +29,17 @@ import { getAppTheme } from './theme';
 import './App.css';
 
 function TabPanel(props) {
-  const { children, value, index, ...other } = props;
+  const { children, value, index, keepMounted = false, ...other } = props;
+  const isVisible = value === index;
   return (
     <div
       role="tabpanel"
-      hidden={value !== index}
+      hidden={!isVisible}
       id={`tabpanel-${index}`}
       aria-labelledby={`tab-${index}`}
       {...other}
     >
-      {value === index && <Box sx={{ py: 3 }}>{children}</Box>}
+      {(keepMounted || isVisible) && <Box sx={{ py: 3 }}>{children}</Box>}
     </div>
   );
 }
@@ -141,7 +142,7 @@ function App() {
             </Tabs>
           </Box>
 
-          <TabPanel value={currentTab} index={0}>
+          <TabPanel value={currentTab} index={0} keepMounted>
             <EmailForm />
           </TabPanel>
           <TabPanel value={currentTab} index={1}>
