@@ -92,6 +92,71 @@ const crearEventoInspeccion = async (req, res) => {
 
     if (error) throw error;
 
+    // 5. Guardar normas y líneas si vienen en req.body.normas
+    const normas = Array.isArray(req.body.normas) ? req.body.normas : [];
+    for (let i = 0; i < normas.length; i++) {
+      const n = normas[i];
+      if (!n.norma) continue;
+      const { data: normaRow } = await supabase
+        .from('normas')
+        .select('id')
+        .ilike('nombre', n.norma.trim())
+        .limit(1)
+        .maybeSingle();
+      if (!normaRow) continue;
+
+      const { data: inspNorma, error: errIN } = await supabase
+        .from('inspeccion_normas')
+        .insert([{ inspeccion_id: evento.id, norma_id: normaRow.id, orden: i }])
+        .select('id')
+        .single();
+      if (errIN || !inspNorma) continue;
+
+      const lineas = Array.isArray(n.lineas) ? n.lineas : [];
+      for (let j = 0; j < lineas.length; j++) {
+        const l = lineas[j];
+        let alcanceId = null;
+        if (l.alcance) {
+          const { data: alc } = await supabase.from('alcances').select('id').ilike('nombre', l.alcance.trim()).limit(1).maybeSingle();
+          if (alc) alcanceId = alc.id;
+        }
+        let tipoId = null;
+        if (l.tipo) {
+          const { data: tv } = await supabase.from('tipos_visita').select('id').ilike('nombre', l.tipo.trim()).limit(1).maybeSingle();
+          if (tv) tipoId = tv.id;
+        }
+        let tipoAdicId = null;
+        if (l.segundoTipo) {
+          const { data: tva } = await supabase.from('tipos_visita').select('id').ilike('nombre', l.segundoTipo.trim()).limit(1).maybeSingle();
+          if (tva) tipoAdicId = tva.id;
+        }
+        await supabase.from('inspeccion_norma_lineas').insert([{
+          inspeccion_norma_id: inspNorma.id,
+          alcance_id: alcanceId,
+          tipo_visita_id: tipoId,
+          numero_visitas: l.visitas ? parseInt(l.visitas, 10) : null,
+          tipo_visita_adicional_id: tipoAdicId,
+          orden: j,
+        }]);
+      }
+    }
+
+    // 6. Guardar correos asociados si vienen en req.body.correos
+    const correos = Array.isArray(req.body.correos) ? req.body.correos : [];
+    for (const c of correos) {
+      if (!c.destinatario || !c.asunto || !c.contenido) continue;
+      await supabase.from('correos').insert([{
+        inspeccion_id: evento.id,
+        productor: c.productor || nombreOp,
+        destinatario: c.destinatario,
+        asunto: c.asunto,
+        contenido: c.contenido,
+        contenido_html: c.contenido_html || null,
+        imagen_base64: c.imagen_base64 || null,
+        modo_envio: c.modo_envio || 'html',
+      }]);
+    }
+
     res.status(201).json({
       mensaje: 'Planificación registrada exitosamente',
       evento,
