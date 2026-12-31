@@ -465,6 +465,7 @@ const Calendar = () => {
         anchor="right"
         open={openMasDetalles}
         onClose={() => setOpenMasDetalles(false)}
+        sx={{ zIndex: 1400 }}
         PaperProps={{ sx: { width: { xs: '100%', sm: 420 }, p: 3 } }}
       >
         {selectedEvent && (
